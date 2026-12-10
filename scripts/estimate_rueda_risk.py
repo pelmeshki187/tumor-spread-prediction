@@ -24,17 +24,22 @@ def main() -> None:
         )
 
     event_codes = outcomes["outcome"].map(EVENT_CODES)
-    times, probabilities = cumulative_incidence_competing_risks(
+    times, probabilities, confidence_intervals = cumulative_incidence_competing_risks(
         event_codes.to_numpy(),
         outcomes["time_days"].to_numpy(),
+        conf_level=0.95,
+        conf_type="log-log",
     )
 
-    distant_curve = probabilities[EVENT_CODES["distant"]]
-    risk_at_horizon = distant_curve[times <= HORIZON_DAYS][-1]
+    distant_code = EVENT_CODES["distant"]
+    horizon_index = times.searchsorted(HORIZON_DAYS, side="right") - 1
+
+    risk_at_horizon = probabilities[distant_code, horizon_index]
+    lower, upper = confidence_intervals[distant_code, :, horizon_index]
 
     print(f"Историй после локорегионарного рецидива: {len(outcomes)}")
     print(f"Трёхлетний риск отдалённого рецидива: {risk_at_horizon:.2%}")
-
+    print(f"95%-й доверительный интервал: от {lower:.2%} до {upper:.2%}")
 
 if __name__ == "__main__":
     main()
