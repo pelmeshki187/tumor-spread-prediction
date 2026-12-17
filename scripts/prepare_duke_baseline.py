@@ -3,13 +3,12 @@
 import argparse
 from collections import Counter
 import csv
-import hashlib
 import json
 import math
 from pathlib import Path
 import statistics
 
-from project_data import DATA
+from project_data import DATA, SEED, sha256
 
 import numpy as np
 from openpyxl import load_workbook
@@ -20,13 +19,7 @@ from audit_duke import audit_records, check_unique, numeric, read_clinical
 
 VOLUME_COLUMN = "Volume_cu_mm_Tumor"
 FEATURES = ("age_mri_years", "log1p_tumor_volume_mm3")
-SEED = 20261023
 N_FOLDS = 5
-
-
-def sha256(path):
-    with path.open("rb") as source:
-        return hashlib.file_digest(source, "sha256").hexdigest()
 
 
 def volume_value(value):
