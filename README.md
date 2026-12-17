@@ -9,6 +9,8 @@
 
 ## Локальная работа с таблицами
 
+[Итоги проверки 3D-моделей со схемами](reports/pilot_summary.md)
+
 Для GPU-сервера есть [отдельный запуск на Ubuntu с RTX A5000](research/ubuntu-a5000.md).
 
 [Результаты экспериментов по плану v2](reports/local_results.md) · [Формат обмена с сервером](research/server-handoff.md)

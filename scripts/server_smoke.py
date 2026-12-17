@@ -53,6 +53,33 @@ def sample(root, size=16):
 
 
 class Smoke(unittest.TestCase):
+    def test_diversity_penalty(self):
+        import torch
+        from train_ssl import concentration
+        rank_one = torch.arange(8.).reshape(8, 1).repeat(1, 4)
+        balanced = torch.eye(8).repeat(2, 1).requires_grad_()
+        self.assertAlmostEqual(concentration(rank_one.repeat(2, 1)).item(), 1.)
+        score = concentration(balanced)
+        self.assertAlmostEqual(score.item(), 1/7)
+        score.backward()
+        self.assertTrue(torch.isfinite(balanced.grad).all())
+
+    def test_download_boundaries(self):
+        from unittest.mock import patch
+        import sample_mama
+        with tempfile.TemporaryDirectory() as tmp, patch.object(sample_mama.requests, "get") as get:
+            target = Path(tmp) / "case.nii.gz"
+            get.return_value.status_code = 200
+            get.return_value.text = "https://example.invalid/mock"
+            response = get.return_value.__enter__.return_value
+            response.status_code = 200
+            response.headers = {}
+            response.iter_content.return_value = [b"1234"]
+            with self.assertRaises(ValueError):
+                sample_mama.fetch("syn1", "dummy", target, 3)
+            self.assertEqual(list(Path(tmp).iterdir()), [])
+            self.assertNotIn("headers", get.call_args_list[1].kwargs)
+
     @unittest.skipUnless(os.environ.get("SMOKE_RESENC") == "1", "Optional CUDA ResEnc trial")
     def test_resenc(self):
         from nnunet_stage import stage

@@ -56,6 +56,9 @@ class LocalPipeline(unittest.TestCase):
         self.assertEqual(result, assign(data.sample(frac=1, random_state=4)))
         self.assertEqual(result["duke"], ["0"])
         self.assertEqual(result["excluded"], ["31"])
+        guarded = assign(data, {"other", "2"})
+        self.assertCountEqual(guarded["excluded"], ["0", "2", "31"])
+        self.assertNotIn("0", guarded["duke"])
         self.assertCountEqual(sum(result.values(), []), map(str, range(32)))
         data.loc[1, "study_uid"] = "0"
         with self.assertRaises(ValueError):

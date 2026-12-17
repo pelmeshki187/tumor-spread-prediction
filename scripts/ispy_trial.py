@@ -1,4 +1,4 @@
-"""Isolated engineering trial on 10 BreastDCEDL I-SPY 1 volumes. No reusable weights."""
+"""Isolated ResEnc M trial on ten volumes per cohort. No reusable weights."""
 import json
 import os
 import argparse
@@ -11,30 +11,41 @@ from nnunet_stage import stage
 from prepare_mri import prepare
 from project_data import DATA, save_json
 
-TRIAL = DATA / "runs/ispy_technical"
-NAME = "Dataset902_BreastDCE"
 
-
-def setup():
-    source = DATA / "raw/breastdcedl_ispy_sample/source.json"
-    cases = json.loads(source.read_text())["cases"]
+def setup(cohort, trial, name, number):
+    mama = cohort == "mama"
+    source = DATA / ("raw/mama_sample/catalog.json" if mama else "raw/breastdcedl_ispy_sample/source.json")
+    meta = json.loads(source.read_text())
+    cases = list(meta) if mama else meta["cases"]
     if len(set(cases)) != 10 or len(cases) != 10:
         raise ValueError("Expected 10 separate patients")
+    if mama:
+        files = json.loads((source.parent / "files.json").read_text())
+        for key in cases:
+            if not key.startswith("NACT_") or not key[5:].isdigit():
+                raise ValueError("Technical trial permits NACT only")
+            for phase in ("pre", "post1", "mask"):
+                filename = f"{key}_{phase}.nii.gz"
+                if files[filename]["entity"] != meta[key][phase] or files[filename]["sha256"] != digest(source.parent / filename):
+                    raise ValueError("MAMA-MIA file integrity mismatch")
     rows = []
     for i, key in enumerate(cases):
-        prefix = f"breastdcedl_ispy_sample/{key}_"
+        prefix = f"{source.parent.name}/{key}_"
         rows.append({"patient_key": key, "study_uid": "index", "source_id": key,
-                     "pre": prefix+"acq0.nii.gz", "post1": prefix+"acq1.nii.gz",
+                     "pre": prefix+("pre.nii.gz" if mama else "acq0.nii.gz"),
+                     "post1": prefix+("post1.nii.gz" if mama else "acq1.nii.gz"),
                      "mask": prefix+"mask.nii.gz", "role": "train" if i < 8 else "val"})
-    raw = TRIAL / "nnUNet_raw" / NAME
+    raw = trial / "nnUNet_raw" / name
     if not raw.exists():
         prepare(rows, raw, "development", {"split": "technical_only", "source": digest(source)})
-    if not (TRIAL / "nnUNet_preprocessed" / NAME / "verified_inputs.json").exists():
-        stage("plan", 902, processes=1)
+    if json.loads((raw / "index.json").read_text())["sources"]["source"] != digest(source):
+        raise ValueError("Different source in cached technical dataset")
+    if not (trial / "nnUNet_preprocessed" / name / "verified_inputs.json").exists():
+        stage("plan", number, processes=1)
 
 
 @torch.inference_mode()
-def evaluate(trainer, val, shape):
+def evaluate(trainer, val, shape, post_only=False):
     from nnunetv2.inference.predict_from_raw_data import nnUNetPredictor
     trainer.set_deep_supervision_enabled(False)
     trainer.network.eval()
@@ -48,13 +59,17 @@ def evaluate(trainer, val, shape):
     for key in val:
         image, mask, *_ = dataset.load_case(key)
         volume = torch.from_numpy(np.array(image[:])).float()
+        if post_only:
+            volume[0].zero_()
         logits = predictor.predict_sliding_window_return_logits(volume)
         if not torch.isfinite(logits).all():
             raise FloatingPointError("Nonfinite predictions")
         pred = logits.argmax(0).cpu().numpy() == 1
         ref = np.array(mask[0]) == 1
         dice = 2*np.logical_and(pred, ref).sum() / (pred.sum() + ref.sum())
-        metrics.append({"dice": float(dice), "predicted_voxels": int(pred.sum()), "reference_voxels": int(ref.sum())})
+        tp = np.logical_and(pred, ref).sum()
+        metrics.append({"dice": float(dice), "predicted_voxels": int(pred.sum()), "reference_voxels": int(ref.sum()),
+                        "precision": float(tp/max(1, pred.sum())), "recall": float(tp/ref.sum())})
     return metrics
 
 
@@ -66,19 +81,54 @@ def patch(image, mask, shape, center):
     return np.pad(np.array(image[slices]), pad), np.pad(y == 1, pad)
 
 
+@torch.no_grad()
+def choose_background(trainer, images, targets):
+    """Score only the eight known-negative patches per training case."""
+    negatives = images[1::2]
+    if targets[1::2].any() or len(negatives) % 8:
+        raise ValueError("Invalid training background pool")
+    trainer.network.eval()
+    scores = []
+    try:
+        with torch.autocast("cuda"):
+            for group in negatives.split(2):
+                logits = trainer.network(group.to(trainer.device))[0]
+                probability = logits.float().softmax(1)[:, 1].flatten(1)
+                scores.append(probability.topk(256, dim=1).values.mean(1).cpu())
+    finally:
+        trainer.network.train()
+    return torch.cat(scores).view(-1, 8).topk(4, dim=1).indices
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cohort", choices=("ispy", "mama"), default="ispy")
     parser.add_argument("--mixed", action="store_true", help="100 updates with background and jitter")
-    mixed = parser.parse_args().mixed
-    rng = np.random.default_rng(42)
+    parser.add_argument("--augment", action="store_true")
+    parser.add_argument("--post-only", action="store_true")
+    parser.add_argument("--hard-negatives", action="store_true")
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--steps", type=int)
+    args = parser.parse_args()
+    mixed = args.mixed
+    if args.hard_negatives and (not mixed or args.post_only):
+        parser.error("--hard-negatives needs --mixed and both phases")
+    steps = args.steps if args.steps is not None else (100 if mixed else 20)
+    if steps < 4:
+        parser.error("Use at least four updates")
+    rng = np.random.default_rng(args.seed)
+    augmentation = np.random.default_rng(args.seed + 1)
+    trial = DATA / "runs" / (args.cohort + "_technical")
+    number = 903 if args.cohort == "mama" else 902
+    dataset_name = f"Dataset{number}_BreastDCE"
     for key in ("nnUNet_raw", "nnUNet_preprocessed", "nnUNet_results"):
-        os.environ[key] = str(TRIAL / key)
-        (TRIAL / key).mkdir(parents=True, exist_ok=True)
+        os.environ[key] = str(trial / key)
+        (trial / key).mkdir(parents=True, exist_ok=True)
     os.environ["nnUNet_compile"] = "false"
-    setup()
+    setup(args.cohort, trial, dataset_name, number)
     from nnunetv2.run.run_training import get_trainer_from_args
-    torch.manual_seed(42)
-    trainer = get_trainer_from_args(NAME, "3d_fullres", 0, plans_identifier="nnUNetResEncUNetMPlans")
+    torch.manual_seed(args.seed)
+    trainer = get_trainer_from_args(dataset_name, "3d_fullres", 0, plans_identifier="nnUNetResEncUNetMPlans")
     trainer.initialize()
     train, val = trainer.do_split()
     if set(train) & set(val) or len(train) != 8 or len(val) != 2:
@@ -115,25 +165,45 @@ def main():
         raise ValueError("Invalid training patches")
     before = next(trainer.network.parameters()).detach().clone()
     losses = []
-    for step in range(100 if mixed else 20):
+    hard = None
+    for step in range(steps):
+        if args.hard_negatives and step == steps//2:
+            hard = choose_background(trainer, x, y)
         if mixed and step % (len(x)//2) == 0:
             order = rng.permutation(len(x)//2)
         i = 2*(int(order[step % len(order)]) if mixed else step % 4)
         scales = trainer._get_deep_supervision_scales()
-        labels = [torch.nn.functional.interpolate(y[i:i+2], scale_factor=tuple(s)).long() for s in scales]
-        loss = trainer.train_step({"data": x[i:i+2], "target": labels})["loss"]
+        inputs, truth = x[i:i+2].clone(), y[i:i+2]
+        if hard is not None:
+            patient = i//16
+            negative = int(hard[patient, (i//2) % 4])
+            inputs[1] = x[patient*16 + 2*negative + 1]
+        if args.augment:
+            axes = [j for j in (2, 3, 4) if augmentation.random() < .5]
+            inputs, truth = inputs.flip(axes), truth.flip(axes)
+            inputs = inputs * float(augmentation.uniform(.9, 1.1)) + .025*torch.randn_like(inputs)
+        if args.post_only:
+            inputs[:, 0].zero_()
+        labels = [torch.nn.functional.interpolate(truth, scale_factor=tuple(s)).long() for s in scales]
+        loss = trainer.train_step({"data": inputs, "target": labels})["loss"]
         if not torch.isfinite(loss):
             raise FloatingPointError("Nonfinite segmentation loss")
         losses.append(loss.item())
     if torch.equal(before, next(trainer.network.parameters())):
         raise ValueError("No parameter update")
-    heldout = evaluate(trainer, val, shape)
+    heldout = evaluate(trainer, val, shape, args.post_only)
     result = {"scope": "whole preprocessed validation volumes, no reuse", "mixed": mixed,
-              "validation": heldout,
+              "validation": heldout, "seed": args.seed, "steps": steps,
+              "augment": args.augment, "post_only": args.post_only, "hard_negatives": args.hard_negatives,
               "shape": shape.tolist(), "train": len(train), "reserved": len(val),
               "losses": losses, "first_four": float(np.mean(losses[:4])),
               "last_four": float(np.mean(losses[-4:])), "peak_mib": torch.cuda.max_memory_allocated()/2**20}
-    save_json(TRIAL / ("mixed.json" if mixed else "metrics.json"), result)
+    name = "mixed" if mixed else "metrics"
+    if args.seed != 42 or args.augment or args.post_only or args.steps or args.hard_negatives:
+        name += f"_{steps}_{args.seed}_aug{int(args.augment)}_post{int(args.post_only)}"
+    if args.hard_negatives:
+        name += "_hard"
+    save_json(trial / (name+".json"), result)
     print({k:v for k,v in result.items() if k != "losses"})
 
 

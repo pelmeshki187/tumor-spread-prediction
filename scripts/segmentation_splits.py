@@ -1,5 +1,6 @@
 """Assign verified crosswalk records by patient, holding out all Duke identities."""
 import argparse
+import json
 from pathlib import Path
 
 import numpy as np
@@ -8,7 +9,7 @@ import pandas as pd
 from project_data import DATA, SEED, save_json, sha256
 
 
-def assign(records):
+def assign(records, pilot_ids=()):
     columns = ["collection", "source_id", "patient_key", "study_uid", "evidence", "role"]
     if list(records) != columns or records.empty:
         raise ValueError(f"Expected {columns}")
@@ -30,7 +31,8 @@ def assign(records):
     groups = {}
     for patient, part in records.groupby("patient_key"):
         tags = set(roles.loc[part.index])
-        if "unresolved" in tags or {"external", "duke"} <= tags:
+        if (patient in pilot_ids or set(part.source_id).intersection(pilot_ids)
+                or "unresolved" in tags or {"external", "duke"} <= tags):
             result["excluded"].append(patient)
         elif "external" in tags or "duke" in tags:
             result["external" if "external" in tags else "duke"].append(patient)
@@ -50,9 +52,15 @@ def assign(records):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("crosswalk", type=Path)
-    path = parser.parse_args().crosswalk
-    split = assign(pd.read_csv(path, dtype=str))
+    parser.add_argument("--pilot-ids", type=Path, help="Private JSON list of technical pilot source IDs")
+    args = parser.parse_args()
+    path = args.crosswalk
+    pilots = json.loads(args.pilot_ids.read_text()) if args.pilot_ids else []
+    if not isinstance(pilots, list) or not all(isinstance(s, str) and s.strip() for s in pilots):
+        raise ValueError("Malformed list of pilot IDs")
+    split = assign(pd.read_csv(path, dtype=str), set(pilots))
     if not all(split[k] for k in ("train", "val", "internal_test")):
         raise ValueError("Too few verified development patients")
-    save_json(DATA / "splits/segmentation.json", {"seed": SEED, "sha256": sha256(path), "patients": split})
+    save_json(DATA / "splits/segmentation.json", {"seed": SEED, "sha256": sha256(path),
+              "pilot_sha256": sha256(args.pilot_ids) if args.pilot_ids else None, "patients": split})
     print({k: len(v) for k, v in split.items()})

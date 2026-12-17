@@ -30,9 +30,18 @@ def validate(net, batches, device):
             "effective_rank": torch.exp(-torch.special.xlogy(p, p).sum()).item() if p.sum() else 0.}
 
 
-def run(rois, out, *, epochs=100, batch=4, width=32, seed=42, workers=0,
+def concentration(features):
+    """Sum of squared variance fractions using the smaller patient Gram matrix."""
+    a, b = features.float().chunk(2)
+    centers = (a+b)/2
+    centered = centers-centers.mean(0)
+    gram = centered @ centered.T
+    return gram.square().sum() / gram.trace().square().clamp_min(1e-12)
+
+
+def run(rois, out, *, epochs=100, batch=4, width=32, seed=42, workers=0, diversity=0.,
         device="cuda", resume=False, mlflow_log=False, stop_after=None):
-    if epochs < 1 or batch < 2 or width < 8 or width % 8:
+    if epochs < 1 or batch < 2 or width < 8 or width % 8 or not 0 <= diversity <= 10:
         raise ValueError("Invalid training configuration")
     if device == "cuda" and not torch.cuda.is_available():
         raise RuntimeError("CUDA unavailable. Use --device cpu only for smoke tests")
@@ -42,7 +51,7 @@ def run(rois, out, *, epochs=100, batch=4, width=32, seed=42, workers=0,
     torch.manual_seed(seed)
     train_loader = DataLoader(train, batch, shuffle=True, drop_last=True, num_workers=workers)
     val_loader = DataLoader(val, batch, num_workers=workers)
-    config = {"epochs": epochs, "batch": batch, "width": width, "seed": seed,
+    config = {"epochs": epochs, "batch": batch, "width": width, "seed": seed, "diversity": diversity,
               "torch": str(torch.__version__), "device": device, "workers": workers,
               "rois": digest(rois / "rois.json"), "split": train.split, "spec": train.spec,
               "code": digest(Path(__file__)), "encoder": digest(Path(__file__).with_name("encoder3d.py"))}
@@ -91,8 +100,11 @@ def run(rois, out, *, epochs=100, batch=4, width=32, seed=42, workers=0,
                 optimizer.zero_grad(set_to_none=True)
                 with torch.autocast(device, dtype=torch.float16 if fp16 else torch.bfloat16,
                                     enabled=device == "cuda"):
-                    pair = net(torch.cat([augment(x), augment(x)]))
+                    features = net.encoder(torch.cat([augment(x), augment(x)]))
+                    pair = net.project(features)
                 loss = nt_xent(*pair.chunk(2))
+                if diversity:
+                    loss = loss + diversity * concentration(features)
                 if not torch.isfinite(loss):
                     raise FloatingPointError("Nonfinite NT-Xent")
                 scaler.scale(loss).backward()
@@ -129,6 +141,7 @@ if __name__ == "__main__":
         parser.add_argument("--"+name, type=int, default=value)
     parser.add_argument("--device", choices=["cpu", "cuda"], default="cuda")
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--diversity", type=float, default=0., help="Experimental concentration penalty")
     parser.add_argument("--stop-after", type=int, help="Stop cleanly after this epoch for a resume test")
     parser.add_argument("--mlflow-log", action="store_true")
     run(**vars(parser.parse_args()))

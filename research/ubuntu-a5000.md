@@ -60,8 +60,10 @@ SMOKE_RESENC=1 python scripts/server_smoke.py -v Smoke.test_resenc
 
 ```bash
 R="$TUMOR_DATA_ROOT"
-python scripts/segmentation_splits.py "$R/manifests/patient_crosswalk.csv"
+python scripts/segmentation_splits.py "$R/manifests/patient_crosswalk.csv" --pilot-ids "$R/manifests/pilot_ids.json"
 ```
+
+Файл manifests/pilot_ids.json создаёт compare_mri_trials.py на локальной машине. Передайте его через закрытое хранилище. При совпадении source_id или patient_key программа исключает всю историю из разбиения. Для других схем именования сначала проверьте соответствие вручную. Если технические случаи уже исключены из crosswalk, параметр --pilot-ids можно опустить.
 
 Формат manifests/pilot.csv, manifests/development.csv и manifests/duke.csv одинаковый. Пример с вымышленными именами
 
@@ -129,6 +131,24 @@ python scripts/extract_embeddings.py "$P/roi_duke" "$R/runs/v2/last.pt" "$R/mani
 Передайте v2.csv, v2.provenance.json, сводку отказов и версии разбиений через закрытое хранилище. На локальном ПК выполните [парное сравнение D3 и D5](server-handoff.md). Не загружайте индивидуальные данные в GitHub.
 
 ## Дополнительный локальный тест на реальных файлах
+
+### MAMA-MIA и сравнение методов
+
+Для [MAMA-MIA](https://github.com/LidiaGarrucho/MAMA-MIA) нужен доступ к проекту Synapse. Скрипт выбирает 10 случаев NACT без Duke. На каждом нужны две фазы и экспертная маска. Технический отбор по именам не репрезентативен. Сохраните локальные catalog.json и files.json для проверки загрузки. Сопоставьте участников обеих пробных когорт с основным crosswalk до фиксации разбиения. Участники этих опытов уже использованы в разработке, исключите их из независимого теста, включая дубли из других источников.
+
+```bash
+python scripts/sample_mama.py --list-only
+python scripts/sample_mama.py --cached
+python scripts/ispy_trial.py --cohort mama --mixed --steps 100
+python scripts/ssl_trial.py --cohort mama --batch 8 --epochs 40
+python scripts/ssl_trial.py --cohort mama --batch 8 --epochs 40 --diversity 1
+```
+
+Для ввода Synapse PAT используйте скрытый запрос в терминале или добавьте --window на ПК с графической оболочкой. Не вставляйте секрет в аргументы, сообщения или файлы проекта. При прерывании повторите команду с --cached. Проверенные файлы пропускаются. Для NACT каталог рассчитан на 10 полных случаев, лимит загрузчика 2 ГБ. Допускается меньшее число для проверки скачивания через --count, но для обучения нужны все 10. У каждого набора собственные временные веса и каталог runs/*_technical.
+
+После подготовки обеих пробных когорт запустите `python scripts/compare_mri_trials.py --rerun` для полного повторения сравнений. Для сбора уже рассчитанных результатов опустите --rerun. [Сводка и ограничения](../reports/mri_trials.md).
+
+### BreastDCEDL I-SPY 1
 
 Команды ниже не нужны для полного обучения. [BreastDCEDL I-SPY 1](https://zenodo.org/records/17274053) читается диапазонами байтов. sample_ispy.py выбирает первые 10 полных наборов acq0, acq1 и mask, ограничивает скачивание 400 МБ и проверяет CRC. ispy_trial.py использует отдельный каталог runs/ispy_technical, 8 обучающих случаев и 2 зарезервированных. Цель — проверить обновление весов на фрагментах вокруг известной разметки. Веса этого опыта не сохраняются для основного обучения. Это не внешняя оценка качества. Физические единицы исходного исследования по заголовкам производных NIfTI не подтверждены.
 
