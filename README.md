@@ -72,6 +72,10 @@ uv run --locked scripts/check_duke_stability.py
 uv run --locked scripts/compare_duke_models.py
 uv run --locked scripts/run_duke_mri_features.py
 ```
+## Что делать дальше
+
+1. Сегментация МРТ
+2. Transformer 
 
 [Протокол и ограничения](research/duke-protocol.md) · [Сравнение моделей](reports/duke/model_comparison.md) · [Панель признаков МРТ](reports/duke/mri_features.md)
 
