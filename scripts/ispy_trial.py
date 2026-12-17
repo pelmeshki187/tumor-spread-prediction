@@ -45,7 +45,7 @@ def setup(cohort, trial, name, number):
 
 
 @torch.inference_mode()
-def evaluate(trainer, val, shape, post_only=False):
+def evaluate(trainer, val, shape, post_only=False, on_case=None):
     from nnunetv2.inference.predict_from_raw_data import nnUNetPredictor
     trainer.set_deep_supervision_enabled(False)
     trainer.network.eval()
@@ -66,6 +66,8 @@ def evaluate(trainer, val, shape, post_only=False):
             raise FloatingPointError("Nonfinite predictions")
         pred = logits.argmax(0).cpu().numpy() == 1
         ref = np.array(mask[0]) == 1
+        if on_case is not None:
+            on_case(len(metrics), logits.float().softmax(0)[1].cpu().numpy(), ref)
         dice = 2*np.logical_and(pred, ref).sum() / (pred.sum() + ref.sum())
         tp = np.logical_and(pred, ref).sum()
         metrics.append({"dice": float(dice), "predicted_voxels": int(pred.sum()), "reference_voxels": int(ref.sum()),
