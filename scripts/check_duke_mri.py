@@ -9,6 +9,8 @@ import statistics
 import sys
 from zipfile import ZipFile
 
+from project_data import DATA
+
 import pydicom
 
 from download_duke import PRE_UID, POST_UID
@@ -69,7 +71,7 @@ def check_series(path, expected_uid):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data-dir", type=Path, default=Path("data/raw/duke"))
+    parser.add_argument("--data-dir", type=Path, default=DATA / "raw/duke")
     parser.add_argument("--output-dir", type=Path, default=Path("reports/duke"))
     args = parser.parse_args()
     pre = check_series(args.data_dir / "sample-pre.zip", PRE_UID)

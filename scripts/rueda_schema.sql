@@ -51,6 +51,19 @@ SELECT
     END AS time_days
 FROM history_days;
 
+CREATE VIEW distant_paths AS
+SELECT
+    metabric_id,
+    CASE
+        WHEN local_day = distant_day THEN 'local_and_distant_same_day'
+        WHEN local_day < distant_day THEN 'distant_after_local'
+        WHEN distant_day IS NOT NULL THEN 'distant'
+        WHEN death_day IS NOT NULL THEN 'death'
+        ELSE 'censored'
+    END AS outcome,
+    COALESCE(distant_day, death_day, followup_end_day) AS time_days
+FROM history_days;
+
 CREATE VIEW outcomes_after_local AS
 SELECT
     metabric_id,

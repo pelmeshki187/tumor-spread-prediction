@@ -1,0 +1,220 @@
+{
+  "seeds": [
+    20261023,
+    20261024,
+    20261025,
+    20261026,
+    20261027,
+    20261028,
+    20261029,
+    20261030,
+    20261031,
+    20261032
+  ],
+  "columns": [
+    "age_mri_years",
+    "log1p_tumor_volume_mm3",
+    "Median_solidity_Tumor",
+    "Median_Elongation_Tumor",
+    "Entropy_Tumor",
+    "Homogeneity1_Tumor",
+    "Max_Enhancement_from_char_curv",
+    "Time_to_Peak_from_char_curv",
+    "Uptake_rate_from_char_curv",
+    "Washout_rate_from_char_curv"
+  ],
+  "inputs": {
+    "features.csv": "f556005ff572a1cf2f1b2e6e9e8ba869ddc5f948b2a0efb0b2995833743bb309",
+    "outcomes.csv": "fd492cee6fb3190a359437b5766ec9e699512b85d9c59e708203e44aeca89d47",
+    "folds.csv": "02fc3078d89515c16fd9978e7d3ea4b1cf75e68d634ffbf89317c8f30e427c38"
+  },
+  "horizon_days": 1095.75,
+  "curves": {
+    "0.25": {
+      "group": {
+        "train_brier": 0.04782096598663418,
+        "test_brier": 0.04788073241570001,
+        "mean_fold_auc": 0.5,
+        "delta_vs_group": 0.0,
+        "conditional_95_fixed_oof": [
+          0.0,
+          0.0
+        ]
+      },
+      "age": {
+        "train_brier": 0.04710097183995542,
+        "test_brier": 0.04816556989399414,
+        "mean_fold_auc": 0.5371227978404919,
+        "delta_vs_group": 0.0002848374782941386,
+        "conditional_95_fixed_oof": [
+          -0.00033929212342873977,
+          0.0008670886761036963
+        ]
+      },
+      "volume": {
+        "train_brier": 0.046157410809138925,
+        "test_brier": 0.04718955702347692,
+        "mean_fold_auc": 0.6726551877947402,
+        "delta_vs_group": -0.0006911753922230915,
+        "conditional_95_fixed_oof": [
+          -0.002096851355119059,
+          0.0006300765542484901
+        ]
+      },
+      "combined": {
+        "train_brier": 0.04540758751388622,
+        "test_brier": 0.04762656188224328,
+        "mean_fold_auc": 0.6372054860060201,
+        "delta_vs_group": -0.00025417053345672846,
+        "conditional_95_fixed_oof": [
+          -0.0018277125254915988,
+          0.0011431990102522525
+        ]
+      },
+      "panel": {
+        "train_brier": 0.0408303252567185,
+        "test_brier": 0.05318486929295263,
+        "mean_fold_auc": 0.564805050816816,
+        "delta_vs_group": 0.005304136877252619,
+        "conditional_95_fixed_oof": [
+          0.002848406303040287,
+          0.008024064048293748
+        ]
+      },
+      "shuffled": {
+        "train_brier": 0.04671748521470533,
+        "test_brier": 0.048496757671977975,
+        "mean_fold_auc": 0.5102555118136184,
+        "delta_vs_group": 0.0006160252562779726,
+        "conditional_95_fixed_oof": [
+          0.0001348897029872463,
+          0.0010466680949505068
+        ]
+      }
+    },
+    "0.5": {
+      "group": {
+        "train_brier": 0.04777274963534781,
+        "test_brier": 0.047784784581990356,
+        "mean_fold_auc": 0.5,
+        "delta_vs_group": 0.0,
+        "conditional_95_fixed_oof": [
+          0.0,
+          0.0
+        ]
+      },
+      "age": {
+        "train_brier": 0.047279261686909706,
+        "test_brier": 0.0477126176049227,
+        "mean_fold_auc": 0.5681565707209374,
+        "delta_vs_group": -7.216697706764995e-05,
+        "conditional_95_fixed_oof": [
+          -0.0007730253028351334,
+          0.0005616408020043067
+        ]
+      },
+      "volume": {
+        "train_brier": 0.046329577744488155,
+        "test_brier": 0.04701516716898151,
+        "mean_fold_auc": 0.6727085545024442,
+        "delta_vs_group": -0.0007696174130088432,
+        "conditional_95_fixed_oof": [
+          -0.0022605910932354703,
+          0.0006039177374833911
+        ]
+      },
+      "combined": {
+        "train_brier": 0.04586638192744432,
+        "test_brier": 0.04704045730495816,
+        "mean_fold_auc": 0.6630310436128143,
+        "delta_vs_group": -0.0007443272770321986,
+        "conditional_95_fixed_oof": [
+          -0.0024206397541999057,
+          0.0008153707489755675
+        ]
+      },
+      "panel": {
+        "train_brier": 0.043356771512892286,
+        "test_brier": 0.051099759054074746,
+        "mean_fold_auc": 0.5671152225963416,
+        "delta_vs_group": 0.0033149744720843977,
+        "conditional_95_fixed_oof": [
+          0.0007515436737627814,
+          0.0060141064740944885
+        ]
+      },
+      "shuffled": {
+        "train_brier": 0.04739724086350769,
+        "test_brier": 0.04787231507602903,
+        "mean_fold_auc": 0.5006712524119663,
+        "delta_vs_group": 8.75304940386704e-05,
+        "conditional_95_fixed_oof": [
+          -0.00026180526102304133,
+          0.0004128106668490989
+        ]
+      }
+    },
+    "1.0": {
+      "group": {
+        "train_brier": 0.04769867782569033,
+        "test_brier": 0.04770614886966172,
+        "mean_fold_auc": 0.5,
+        "delta_vs_group": 0.0,
+        "conditional_95_fixed_oof": [
+          0.0,
+          0.0
+        ]
+      },
+      "age": {
+        "train_brier": 0.04731404955462703,
+        "test_brier": 0.04758709380976342,
+        "mean_fold_auc": 0.5857270609635219,
+        "delta_vs_group": -0.00011905505989831632,
+        "conditional_95_fixed_oof": [
+          -0.0007958850996301621,
+          0.0005096344165802501
+        ]
+      },
+      "volume": {
+        "train_brier": 0.0462718795409568,
+        "test_brier": 0.04673515144679715,
+        "mean_fold_auc": 0.6728928965252824,
+        "delta_vs_group": -0.0009709974228645787,
+        "conditional_95_fixed_oof": [
+          -0.002669576735524368,
+          0.0005974923322222849
+        ]
+      },
+      "combined": {
+        "train_brier": 0.04594829858704671,
+        "test_brier": 0.04667035826531753,
+        "mean_fold_auc": 0.6708512161410825,
+        "delta_vs_group": -0.001035790604344192,
+        "conditional_95_fixed_oof": [
+          -0.002815940301725022,
+          0.0006701751054337391
+        ]
+      },
+      "panel": {
+        "train_brier": 0.04502961167934106,
+        "test_brier": 0.04802867786415419,
+        "mean_fold_auc": 0.6149033726416274,
+        "delta_vs_group": 0.00032252899449246536,
+        "conditional_95_fixed_oof": [
+          -0.00176553329387635,
+          0.0021878107097272064
+        ]
+      },
+      "shuffled": {
+        "train_brier": 0.04746406939655627,
+        "test_brier": 0.04774006974215502,
+        "mean_fold_auc": 0.5199475483981417,
+        "delta_vs_group": 3.392087249329564e-05,
+        "conditional_95_fixed_oof": [
+          -0.00024061221345352015,
+          0.00027778035868538753
+        ]
+      }
+    }
+  }
+}

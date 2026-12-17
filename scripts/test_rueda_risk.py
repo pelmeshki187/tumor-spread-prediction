@@ -4,10 +4,29 @@ import pandas as pd
 from sksurv.nonparametric import kaplan_meier_estimator
 
 from estimate_rueda_risk import AFTER_LOCAL_EVENTS, FIRST_EVENTS, estimate_curves, summarize
+from estimate_rueda_risk import distant_paths
 from prepare_rueda import HORIZON_DAYS
 
 
 class RuedaRiskTest(unittest.TestCase):
+    def test_distant_paths_three_year_boundary(self):
+        outcomes = pd.DataFrame({
+            "time_days": [100, 200, 300, 400, 1095, 1096, 1500],
+            "outcome": ["censored", "death", "distant", "distant_after_local",
+                        "local_and_distant_same_day", "distant", "censored"],
+        })
+        horizons, _ = distant_paths(outcomes)
+        row = horizons["3"]
+        self.assertEqual(row["at_risk"], 2)
+        self.assertEqual(row["early_censoring"], 1)
+        self.assertEqual(row["events"]["distant"], 1)
+        self.assertEqual(horizons["5"]["status"], "insufficient_followup")
+        self.assertAlmostEqual(horizons["1"]["estimates"]["any_distant"]["probability"], 1/6)
+        self.assertAlmostEqual(row["estimates"]["any_distant"]["probability"], 0.5)
+        low, high = row["estimates"]["any_distant"]["ci95"]
+        self.assertLess(low, 0.5)
+        self.assertGreater(high, 0.5)
+
     def test_censoring_and_death_follow_the_manual_example(self):
         outcomes = pd.DataFrame({
             "time_days": [200, 400, 600, 1200],

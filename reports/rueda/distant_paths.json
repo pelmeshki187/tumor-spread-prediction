@@ -1,0 +1,174 @@
+{
+  "source_sha256": "ada4a9e3f2c7e61b57ea1444cbad4aaa33065587bd24a8aa2eeb21d582b7ddc7",
+  "horizon_days": 1095.75,
+  "method": "Aalen-Johansen",
+  "confidence_level": 0.95,
+  "histories": 3195,
+  "horizons_years": {
+    "1": {
+      "days": 365.25,
+      "at_risk": 3042,
+      "events": {
+        "distant": 92,
+        "distant_after_local": 11,
+        "local_and_distant_same_day": 5,
+        "death": 31
+      },
+      "early_censoring": 14,
+      "estimates": {
+        "distant": {
+          "probability": 0.028896052814243123,
+          "ci95": [
+            0.023487581121776756,
+            0.03514526677609715
+          ]
+        },
+        "distant_after_local": {
+          "probability": 0.003457156742545215,
+          "ci95": [
+            0.0018563535684371815,
+            0.006054463963760969
+          ]
+        },
+        "local_and_distant_same_day": {
+          "probability": 0.0015698974940776696,
+          "ci95": [
+            0.0006143641953611373,
+            0.0035614347039132246
+          ]
+        },
+        "death": {
+          "probability": 0.009735928750911293,
+          "ci95": [
+            0.006765746518224729,
+            0.013643451363284792
+          ]
+        },
+        "event_free": {
+          "probability": 0.9563409641982225,
+          "ci95": [
+            0.9486500575761377,
+            0.9629025740317875
+          ]
+        },
+        "any_distant": {
+          "probability": 0.033923107050866,
+          "ci95": [
+            0.02803685953185555,
+            0.04063018749786277
+          ]
+        }
+      }
+    },
+    "3": {
+      "days": 1095.75,
+      "at_risk": 2542,
+      "events": {
+        "distant": 376,
+        "distant_after_local": 98,
+        "local_and_distant_same_day": 23,
+        "death": 115
+      },
+      "early_censoring": 41,
+      "estimates": {
+        "distant": {
+          "probability": 0.11860767270238567,
+          "ci95": [
+            0.10763582734248528,
+            0.13014662992611817
+          ]
+        },
+        "distant_after_local": {
+          "probability": 0.030942573340552275,
+          "ci95": [
+            0.025320722932104058,
+            0.03740133233693022
+          ]
+        },
+        "local_and_distant_same_day": {
+          "probability": 0.007252852229334718,
+          "ci95": [
+            0.00474368900325023,
+            0.010721868952410224
+          ]
+        },
+        "death": {
+          "probability": 0.036291956052497285,
+          "ci95": [
+            0.030180376507827157,
+            0.043219258227331844
+          ]
+        },
+        "event_free": {
+          "probability": 0.8069049456752299,
+          "ci95": [
+            0.7927253061364126,
+            0.8202275287557675
+          ]
+        },
+        "any_distant": {
+          "probability": 0.15680309827227296,
+          "ci95": [
+            0.14437973031230317,
+            0.16969695928366732
+          ]
+        }
+      }
+    },
+    "5": {
+      "days": 1826.25,
+      "at_risk": 2198,
+      "events": {
+        "distant": 526,
+        "distant_after_local": 146,
+        "local_and_distant_same_day": 31,
+        "death": 218
+      },
+      "early_censoring": 76,
+      "estimates": {
+        "distant": {
+          "probability": 0.16642275046700244,
+          "ci95": [
+            0.15366043393291615,
+            0.17963348495506817
+          ]
+        },
+        "distant_after_local": {
+          "probability": 0.04624597908207439,
+          "ci95": [
+            0.03930550661400364,
+            0.0539692376172025
+          ]
+        },
+        "local_and_distant_same_day": {
+          "probability": 0.009800752613949542,
+          "ci95": [
+            0.006810623181813075,
+            0.013734104518904878
+          ]
+        },
+        "death": {
+          "probability": 0.06913861838691365,
+          "ci95": [
+            0.06063528726246856,
+            0.07835150099191052
+          ]
+        },
+        "event_free": {
+          "probability": 0.7083918994500598,
+          "ci95": [
+            0.6921927855371194,
+            0.7239163398328043
+          ]
+        },
+        "any_distant": {
+          "probability": 0.2224694821630267,
+          "ci95": [
+            0.20812358084562899,
+            0.23713202044866613
+          ]
+        }
+      }
+    }
+  }
+}

@@ -43,6 +43,13 @@ class PrepareRuedaTest(unittest.TestCase):
         })
         with closing(sqlite3.connect(self.database)) as connection:
             self.assertEqual(connection.execute(
+                "SELECT metabric_id, outcome, time_days FROM distant_paths ORDER BY metabric_id"
+            ).fetchall(), [
+                ("A", "distant_after_local", 1200), ("B", "local_and_distant_same_day", 600),
+                ("C", "censored", 800), ("D", "death", 1000),
+                ("E", "distant", 500), ("F", "censored", 800),
+            ])
+            self.assertEqual(connection.execute(
                 "SELECT metabric_id, outcome, time_days FROM outcomes_after_local ORDER BY metabric_id"
             ).fetchall(), [("A", "distant", 700), ("D", "death", 200), ("F", "censored", 0)])
             self.assertEqual(connection.execute(

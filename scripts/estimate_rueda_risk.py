@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 from sksurv.nonparametric import cumulative_incidence_competing_risks
 
+from project_data import DATA
 from prepare_rueda import HORIZON_DAYS, ROOT
 
 
@@ -23,7 +24,14 @@ AFTER_LOCAL_EVENTS = {
     "distant": "Отдалённый рецидив",
     "death": "Смерть до отдалённого рецидива",
 }
+PATH_EVENTS = {
+    "distant": "Отдалённый первым",
+    "distant_after_local": "Отдалённый после локорегионарного",
+    "local_and_distant_same_day": "Оба рецидива в один день",
+    "death": AFTER_LOCAL_EVENTS["death"],
+}
 COLORS = {
+    "distant_after_local": "#006d77",
     "local": "#006d77",
     "distant": "#284c9b",
     "local_and_distant_same_day": "#8f479e",
@@ -53,10 +61,10 @@ def estimate_curves(outcomes, event_labels):
     )
 
 
-def summarize(outcomes, event_labels, curves):
+def summarize(outcomes, event_labels, curves, horizon=HORIZON_DAYS):
     times, probabilities, intervals = curves
-    horizon_index = times.searchsorted(HORIZON_DAYS, side="right") - 1
-    if horizon_index < 0 or HORIZON_DAYS > times[-1]:
+    horizon_index = times.searchsorted(horizon, side="right") - 1
+    if horizon_index < 0 or horizon > times[-1]:
         raise ValueError("Трёхлетний срок выходит за пределы данных наблюдения")
 
     estimates = {
@@ -123,12 +131,41 @@ def print_summary(title, event_labels, summary):
         print(f"  {label}: {result['probability']:.2%} (95% ДИ от {lower:.2%} до {upper:.2%})")
 
 
+def distant_paths(outcomes):
+    paths = estimate_curves(outcomes, PATH_EVENTS)
+    pooled = outcomes.replace({"outcome": {
+        "distant_after_local": "distant", "local_and_distant_same_day": "distant",
+    }})
+    total = estimate_curves(pooled, AFTER_LOCAL_EVENTS)
+    np.testing.assert_array_equal(paths[0], total[0])
+    np.testing.assert_allclose(paths[1][1:4].sum(axis=0), total[1][1], atol=1e-12, rtol=0)
+
+    horizons = {}
+    for year in (1, 3, 5):
+        days = year * 365.25
+        counts = outcomes.loc[outcomes.time_days <= days, "outcome"].value_counts()
+        row = horizons[str(year)] = {
+            "days": days,
+            "at_risk": int((outcomes.time_days >= days).sum()),
+            "events": {key: int(counts.get(key, 0)) for key in PATH_EVENTS},
+            "early_censoring": int(counts.get("censored", 0)),
+        }
+        if not paths[0][0] <= days <= paths[0][-1]:
+            row["status"] = "insufficient_followup"
+            continue
+        estimates = summarize(outcomes, PATH_EVENTS, paths, days)["estimates"]
+        estimates["any_distant"] = summarize(pooled, AFTER_LOCAL_EVENTS, total, days)["estimates"]["distant"]
+        row["estimates"] = estimates
+    return horizons, paths
+
+
 def main():
-    db_path = ROOT / "data" / "derived" / "rueda" / "rueda.sqlite3"
+    db_path = DATA / "derived" / "rueda" / "rueda.sqlite3"
     report_dir = ROOT / "reports" / "rueda"
     with closing(sqlite3.connect(f"{db_path.as_uri()}?mode=ro", uri=True)) as connection:
         source_sha256 = connection.execute("SELECT sha256 FROM source").fetchone()[0]
         first = pd.read_sql_query("SELECT time_days, outcome FROM first_outcomes", connection)
+        paths = pd.read_sql_query("SELECT time_days, outcome FROM distant_paths", connection)
         after_local = pd.read_sql_query("SELECT time_days, outcome FROM outcomes_after_local", connection)
 
     report = {
@@ -150,6 +187,21 @@ def main():
         report["analyses"][name] = summary
         save_plot(report_dir / f"{name}.png", title, time_origin, event_labels, summary, curves)
         print_summary(title, event_labels, summary)
+
+    horizons, curves = distant_paths(paths)
+    result = {key: value for key, value in report.items() if key != "analyses"}
+    result.update(histories=len(paths), horizons_years=horizons)
+    (report_dir / "distant_paths.json").write_text(
+        json.dumps(result, indent=2, allow_nan=False) + "\n", encoding="utf-8",
+    )
+    if "estimates" in horizons["3"]:
+        summary = summarize(paths, PATH_EVENTS, curves)
+        save_plot(report_dir / "distant_paths.png", "Пути к отдалённому рецидиву",
+                  "от начала наблюдения", PATH_EVENTS, summary, curves)
+        risk = horizons["3"]["estimates"]["any_distant"]
+        low, high = risk["ci95"]
+        print(f"Любой отдалённый рецидив за три года: {risk['probability']:.2%} "
+              f"(95% ДИ от {low:.2%} до {high:.2%})")
 
     (report_dir / "risk_summary.json").write_text(
         json.dumps(report, ensure_ascii=False, indent=2) + "\n",

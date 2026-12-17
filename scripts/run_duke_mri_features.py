@@ -10,6 +10,8 @@ import platform
 import time
 import warnings
 
+from project_data import DATA
+
 import numpy as np
 import pandas as pd
 from openpyxl import load_workbook
@@ -323,9 +325,9 @@ def write_report(path, result):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--baseline-dir", type=Path, default=Path("data/derived/duke/baseline"))
-    parser.add_argument("--imaging-file", type=Path, default=Path("data/raw/duke/Imaging_Features.xlsx"))
-    parser.add_argument("--data-dir", type=Path, default=Path("data/derived/duke/mri_features"))
+    parser.add_argument("--baseline-dir", type=Path, default=DATA / "derived/duke/baseline")
+    parser.add_argument("--imaging-file", type=Path, default=DATA / "raw/duke/Imaging_Features.xlsx")
+    parser.add_argument("--data-dir", type=Path, default=DATA / "derived/duke/mri_features")
     parser.add_argument("--output-dir", type=Path, default=Path("reports/duke"))
     args = parser.parse_args()
     started = time.perf_counter()

@@ -10,6 +10,8 @@ import math
 from pathlib import Path
 import statistics
 
+from project_data import DATA
+
 from openpyxl import load_workbook
 
 from download_duke import TABLES, SAMPLE
@@ -193,9 +195,9 @@ def audit_records(records):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data-dir", type=Path, default=Path("data/raw/duke"))
+    parser.add_argument("--data-dir", type=Path, default=DATA / "raw/duke")
     parser.add_argument("--output-dir", type=Path, default=Path("reports/duke"))
-    parser.add_argument("--derived-dir", type=Path, default=Path("data/derived/duke"))
+    parser.add_argument("--derived-dir", type=Path, default=DATA / "derived/duke")
     args = parser.parse_args()
     records, sheets = read_clinical(args.data_dir / "Clinical_and_Other_Features.xlsx")
     clinical_ids = {r["patient_id"] for r in records}

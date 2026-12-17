@@ -7,6 +7,8 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from zipfile import ZipFile
 
+from project_data import DATA
+
 
 TCIA = "https://www.cancerimagingarchive.net/wp-content/uploads/"
 API = "https://services.cancerimagingarchive.net/nbia-api/services/v1/"
@@ -70,7 +72,7 @@ def download(url, destination):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data-dir", type=Path, default=Path("data/raw/duke"))
+    parser.add_argument("--data-dir", type=Path, default=DATA / "raw/duke")
     parser.add_argument("--sample-mri", action="store_true",
                         help="Also fetch pre/first-post series of one fixed patient")
     args = parser.parse_args()

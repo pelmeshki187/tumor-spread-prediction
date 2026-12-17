@@ -12,6 +12,8 @@ from pathlib import Path
 import sqlite3
 from tempfile import TemporaryDirectory
 
+from project_data import DATA
+
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = Path(__file__).with_name("rueda_schema.sql")
@@ -156,11 +158,11 @@ def prepare_database(source, destination):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--source", type=Path, default=ROOT / "data/raw/rueda/table5.txt",
+        "--source", type=Path, default=DATA / "raw/rueda/table5.txt",
         help="путь к исходной таблице 5 в формате TSV",
     )
     args = parser.parse_args()
-    output = ROOT / "data/derived/rueda/rueda.sqlite3"
+    output = DATA / "derived/rueda/rueda.sqlite3"
     print(json.dumps(prepare_database(args.source, output), indent=2, sort_keys=True))
 
 

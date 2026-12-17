@@ -9,6 +9,8 @@ import math
 from pathlib import Path
 import statistics
 
+from project_data import DATA
+
 import numpy as np
 from openpyxl import load_workbook
 from sklearn.model_selection import StratifiedKFold
@@ -95,8 +97,8 @@ def save_csv(path, rows, fields):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data-dir", type=Path, default=Path("data/raw/duke"))
-    parser.add_argument("--output-dir", type=Path, default=Path("data/derived/duke/baseline"))
+    parser.add_argument("--data-dir", type=Path, default=DATA / "raw/duke")
+    parser.add_argument("--output-dir", type=Path, default=DATA / "derived/duke/baseline")
     parser.add_argument("--report-dir", type=Path, default=Path("reports/duke"))
     args = parser.parse_args()
     source_names = ("Clinical_and_Other_Features.xlsx", "Imaging_Features.xlsx")

@@ -9,6 +9,8 @@ import platform
 import time
 import warnings
 
+from project_data import DATA
+
 import numpy as np
 import pandas as pd
 from sklearn.exceptions import ConvergenceWarning
@@ -254,7 +256,7 @@ def write_report(path, result):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--input-dir", type=Path, default=Path("data/derived/duke/baseline"))
+    parser.add_argument("--input-dir", type=Path, default=DATA / "derived/duke/baseline")
     parser.add_argument("--output-dir", type=Path, default=Path("reports/duke"))
     args = parser.parse_args()
     started = time.perf_counter()
