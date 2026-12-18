@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>База данных профилактики распространения опухолевого процесса</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+          <path
+            d="M3 25H10V17H18V10H28M10 25H21V21H28"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.5"
+          />
+          <circle cx="28" cy="10" r="3" fill="currentColor" /></svg
+        >Реестр наблюдений
+      </div>
+      <nav aria-label="Когорта">
+        <button id="rueda">Rueda</button><button id="duke">Duke</button><button id="pilot">МРТ</button>
+      </nav>
+      <span>Исследовательский прототип</span>
+    </header>
+    <div class="layout">
+      <aside>
+        <button id="overview">Сценарии группы</button>
+        <label for="query">Истории наблюдения <span id="count"></span></label>
+        <input id="query" type="search" autocomplete="off" placeholder="Поиск по коду" />
+        <div id="list"></div>
+      </aside>
+      <main id="content" aria-live="polite">Загрузка…</main>
+    </div>
+  </body>
+</html>
