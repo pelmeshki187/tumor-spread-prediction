@@ -16,7 +16,12 @@ def invoke(name, *args):
     subprocess.run([str(exe), *map(str, args)], check=True)
 
 
-def stage(action, number, preset="M", processes=2, output=None, source=None):
+def final_weights(number, preset, trainer="nnUNetTrainer"):
+    return (Path(os.environ["nnUNet_results"]) / f"Dataset{number:03d}_BreastDCE" /
+            f"{trainer}__nnUNetResEncUNet{preset}Plans__3d_fullres/fold_0/checkpoint_final.safetensors")
+
+
+def stage(action, number, preset="M", processes=2, output=None, source=None, trainer="nnUNetTrainer"):
     if version("nnunetv2") != "2.9.0":
         raise RuntimeError("Use the tested nnunetv2==2.9.0 environment")
     name = f"Dataset{number:03d}_BreastDCE"
@@ -33,7 +38,7 @@ def stage(action, number, preset="M", processes=2, output=None, source=None):
             {f"{k}_{n:04d}.nii.gz" for k in ids for n in range(2)}):
         raise ValueError("Unexpected cases or split")
     plans = f"nnUNetResEncUNet{preset}Plans"
-    config = ["-p", plans]
+    config = ["-p", plans, "-tr", trainer]
     stamp = {"index": digest(raw / "index.json"), "dataset": digest(raw / "dataset.json"),
              "splits": digest(raw / "splits_final.json"), "plans": plans}
     marker = processed / "verified_inputs.json"
@@ -64,8 +69,20 @@ def stage(action, number, preset="M", processes=2, output=None, source=None):
         if info["sources"]["split"] != index["sources"]["split"]:
             raise ValueError("Different patient split")
         folder = source / ("imagesTr" if info["mode"] == "development" else "images")
+        checkpoint = final_weights(number, preset, trainer)
+        weight_hash = digest(checkpoint)
+        input_hash = digest(source/"index.json")
+        for case in info["cases"]:
+            for channel in ("0", "1"):
+                image = folder / f"{case['patient_key']}_{int(channel):04d}.nii.gz"
+                if digest(image) != case["sha256"][channel]:
+                    raise ValueError("Prediction input changed")
         invoke("predict", "-i", folder, "-o", output, "-d", number, "-c", "3d_fullres",
-               "-f", 0, *config, "-npp", processes, "-nps", processes)
+               "-f", 0, *config, "-chk", checkpoint.name, "-npp", processes, "-nps", processes)
+        if weight_hash != digest(checkpoint) or input_hash != digest(source/"index.json"):
+            raise RuntimeError("Inputs changed during inference")
+        save_json(output/"prediction.json", dict(segmenter_sha256=weight_hash, index_sha256=input_hash,
+                  training=stamp, masks={p.name: digest(p) for p in output.glob("*.nii.gz")}))
     else:
         invoke("train", number, "3d_fullres", 0, *config, *(["--c"] if action == "resume" else []))
 
@@ -75,6 +92,8 @@ if __name__ == "__main__":
     parser.add_argument("action", choices=["plan", "train", "resume", "predict"])
     parser.add_argument("--id", type=int, default=501, dest="number")
     parser.add_argument("--preset", choices=["M", "L"], default="M")
+    parser.add_argument("--trainer", choices=["nnUNetTrainer", "nnUNetTrainerDiceTopK10Loss"],
+                        default="nnUNetTrainer")
     parser.add_argument("--processes", type=int, default=2)
     parser.add_argument("--source", type=Path)
     parser.add_argument("--output", type=Path)

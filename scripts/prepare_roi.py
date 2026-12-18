@@ -43,17 +43,24 @@ def prepare(dataset, predictions, dest, size, margin, checkpoint):
     image_dir = dataset / ("imagesTr" if development else "images")
     labels = dataset / ("labelsTr" if development else "references")
     spec = {"size": size, "margin_mm": margin, "segmenter_sha256": digest(checkpoint)}
+    provenance = json.loads((predictions/"prediction.json").read_text())
+    if (provenance["segmenter_sha256"] != spec["segmenter_sha256"]
+            or provenance["index_sha256"] != digest(dataset/"index.json")):
+        raise ValueError("Prediction weights or index mismatch")
     result = {"spec": spec, "sources": index["sources"], "mode": index["mode"],
               "index_sha256": digest(dataset / "index.json"), "cases": []}
     dest.mkdir(parents=True, exist_ok=False)
     for row in index["cases"]:
         key = row["patient_key"]
         status = {k: row[k] for k in ("patient_key", "role", "source_id", "study_uid")}
+        status["collection"] = row.get("collection", "unknown")
         result["cases"].append(status)
         path = predictions / f"{key}.nii.gz"
         if not path.exists():
             status["error"] = "missing_prediction"
             continue
+        if provenance["masks"].get(path.name) != digest(path):
+            raise ValueError("Changed prediction mask")
         try:
             label, _ = read_volume(path)
             mask = binary(label)

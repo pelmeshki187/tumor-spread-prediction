@@ -1,0 +1,65 @@
+{
+  "repeats": 10,
+  "results": [
+    {
+      "beta": 0.0,
+      "coverage": 1.0,
+      "skipped": 0,
+      "cohorts": 10,
+      "mean_events": 29.2,
+      "mean_delta": 0.00011238156258168025,
+      "split_change": 0.00020632081503452437,
+      "upper_ci_below_zero": 0.0
+    },
+    {
+      "beta": 0.0,
+      "coverage": 0.8,
+      "skipped": 0,
+      "cohorts": 10,
+      "mean_events": 22.8,
+      "mean_delta": 0.000184969359977344,
+      "split_change": 0.00020288255630107523,
+      "upper_ci_below_zero": 0.05
+    },
+    {
+      "beta": 0.6,
+      "coverage": 1.0,
+      "skipped": 0,
+      "cohorts": 10,
+      "mean_events": 30.3,
+      "mean_delta": -0.0004706484090292269,
+      "split_change": 0.0003845020472902654,
+      "upper_ci_below_zero": 0.1
+    },
+    {
+      "beta": 0.6,
+      "coverage": 0.8,
+      "skipped": 0,
+      "cohorts": 10,
+      "mean_events": 24.3,
+      "mean_delta": -0.0004899473598304969,
+      "split_change": 0.0005282820954298955,
+      "upper_ci_below_zero": 0.05
+    },
+    {
+      "beta": 1.2,
+      "coverage": 1.0,
+      "skipped": 0,
+      "cohorts": 10,
+      "mean_events": 30.2,
+      "mean_delta": -0.0030514662805824844,
+      "split_change": 0.0007322512904273362,
+      "upper_ci_below_zero": 0.2
+    },
+    {
+      "beta": 1.2,
+      "coverage": 0.8,
+      "skipped": 0,
+      "cohorts": 10,
+      "mean_events": 24.2,
+      "mean_delta": -0.002983867651587397,
+      "split_change": 0.0010311836307654637,
+      "upper_ci_below_zero": 0.25
+    }
+  ]
+}

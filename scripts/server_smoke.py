@@ -48,11 +48,94 @@ def sample(root, size=16):
         prepare_mri.prepare(rows, dest, mode, {"split": digest(split)})
         # Reference masks stand in for predictions only in this synthetic fixture.
         labels = dest / ("labelsTr" if mode == "development" else "references")
+        save_json(labels/"prediction.json", dict(segmenter_sha256=digest(manifest),
+                  index_sha256=digest(dest/"index.json"),
+                  masks={p.name: digest(p) for p in labels.glob("*.nii.gz")}))
         prepare(dest, labels, root / (mode + "_roi"), size, 3, manifest)
+        (labels/"prediction.json").unlink()
     return root / "development"
 
 
 class Smoke(unittest.TestCase):
+    def test_runner(self):
+        import audit_server
+        import nnunet_stage
+        import run_experiment
+        from unittest.mock import patch
+        from project_data import ROOT
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ):
+            root = Path(tmp)
+            sample(root)
+            for name in ("nnUNet_raw", "nnUNet_preprocessed", "nnUNet_results"):
+                os.environ[name] = str(root/name)
+            walk, manifest = root/"crosswalk.csv", root/"index.csv"
+            pilots, split = root/"manifests/pilot_ids.json", root/"splits/segmentation.json"
+            save_json(pilots, [f"pilot{i}" for i in range(170)])
+            groups = audit_server.assign(audit_server.pd.read_csv(walk, dtype=str))
+            save_json(split, dict(sha256=digest(walk), patients=groups, pilot_sha256=digest(pilots)))
+            with patch.object(audit_server, "RAW", root/"raw"):
+                audit = audit_server.audit(manifest, walk, split, pilots, root/"manifests/audit.json")
+            raw = root/"nnUNet_raw/Dataset501_BreastDCE"
+            prepare_mri.prepare(prepare_mri.records(manifest, walk, split), raw, "development",
+                                {k: audit[k] for k in ("split", "manifest", "crosswalk")})
+
+            def fake(name, *args):
+                if name == "plan_and_preprocess":
+                    save_json(root/"nnUNet_preprocessed"/raw.name/"nnUNetResEncUNetMPlans.json", {})
+                elif name == "train":
+                    path = nnunet_stage.final_weights(501, "M", args[args.index("-tr")+1])
+                    path.parent.mkdir(parents=True)
+                    path.write_bytes(b"synthetic")
+                elif name == "predict":
+                    dest = args[args.index("-o")+1]
+                    dest.mkdir()
+                    for p in (raw/"labelsTr").glob("*.nii.gz"):
+                        (dest/p.name).write_bytes(p.read_bytes())
+                else:
+                    self.fail(name)
+
+            with patch.object(nnunet_stage, "invoke", fake), patch.object(run_experiment, "DATA", root), \
+                    patch.object(run_experiment, "monitor", return_value=None):
+                for name in ("s1", "s2"):
+                    cfg = run_experiment.read(ROOT/f"configs/segmentation/{name}.json")
+                    run_experiment.execute(cfg, "check", False)
+                    self.assertFalse((root/"runs"/name).exists())
+                    run_experiment.execute(cfg, "all", False)
+                self.assertEqual(run_experiment.read(root/"runs/comparison.json")["paired"], 1)
+
+    def test_audit_and_weights(self):
+        import audit_server
+        from unittest.mock import patch
+        from segmentation_report import report
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            dataset = sample(root)
+            report(root/"development_roi/rois.json")
+            quality = json.loads((root/"development_roi/quality.json").read_text())
+            self.assertEqual(quality["val/source/fake"]["n"], 2)
+            from run_experiment import comparison
+            for name in ("s1", "s2"):
+                save_json(root/name/"roi/rois.json", json.loads(
+                    (root/"development_roi/rois.json").read_text()))
+            comparison(root)
+            comparison_result = json.loads((root/"comparison.json").read_text())
+            self.assertEqual(comparison_result["paired"], 2)
+            self.assertEqual(comparison_result["s2_minus_s1"]["dice"]["mean"], 0)
+            pred = root/"pred"
+            save_json(pred/"prediction.json", {"segmenter_sha256": "wrong"})
+            with self.assertRaisesRegex(ValueError, "weights"):
+                prepare(dataset, pred, root/"bad", 16, 3, root/"index.csv")
+            walk, split, pilots = root/"crosswalk.csv", root/"split.json", root/"pilots.json"
+            save_json(pilots, [f"pilot{i}" for i in range(170)])
+            groups = audit_server.assign(audit_server.pd.read_csv(walk, dtype=str))
+            save_json(split, dict(sha256=digest(walk), patients=groups, pilot_sha256=digest(pilots)))
+            with patch.object(audit_server, "RAW", root/"raw"):
+                args = (root/"index.csv", walk, split, pilots, root/"audit.json")
+                self.assertEqual(len(audit_server.audit(*args)["fingerprints"]), 18)
+                (root/"raw/p1_pre.nii.gz").write_bytes((root/"raw/p0_pre.nii.gz").read_bytes())
+                with self.assertRaisesRegex(ValueError, "Duplicate"):
+                    audit_server.audit(*args)
+
     def test_diversity_penalty(self):
         import torch
         from train_ssl import concentration

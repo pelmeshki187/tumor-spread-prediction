@@ -14,6 +14,33 @@ from validation import folds
 
 
 class LocalPipeline(unittest.TestCase):
+    def test_audited_development_cohort(self):
+        from run_experiment import check_cohort
+        patients = {"train": ["a", "b"], "val": ["c", "d"]}
+        missing = {"train": [], "val": ["d"]}
+        cases = [dict(patient_key=k, role=r) for k, r in
+                 zip("abc", ["train", "train", "val"])]
+        self.assertEqual(check_cohort(cases, patients, missing), {"train": 2, "val": 1})
+        for bad in (cases[1:], cases + cases[:1], cases + [dict(role="duke", patient_key="e")],
+                    cases[:2] + [dict(role="val", patient_key="d")]):
+            with self.assertRaises(ValueError):
+                check_cohort(bad, patients, missing)
+
+    def test_partial_and_complete_misses(self):
+        from segmentation_report import summary
+        ref = np.zeros((5, 5, 5), bool)
+        ref[0, 0, :2] = ref[-1, -1, -1] = True
+        pred = np.zeros_like(ref)
+        pred[0, 0, 0] = pred[2, 2, 2] = True
+        row = compare_masks(ref, pred, np.eye(4), np.eye(4))
+        self.assertEqual(row["focus_recall"], .5)
+        self.assertEqual(row["precision"], .5)
+        self.assertEqual(row["recall"], 1/3)
+        self.assertAlmostEqual(row["signed_volume_error_ml"], -.001)
+        self.assertGreater(summary([row]*20)["missed"]["ci95"][1], 0)
+        pred[0, 0, 0] = False
+        self.assertEqual(compare_masks(ref, pred, np.eye(4), np.eye(4))["missed"], 1)
+
     def test_competing_hazards_against_numerical_integration(self):
         recurrence = np.array([[0., .3, .2], [.1, 0., .7]])
         death = np.array([0., .4, .3])

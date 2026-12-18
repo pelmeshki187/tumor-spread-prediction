@@ -35,6 +35,18 @@ def geometry(mask, affine):
     return {"volume_ml": volume/1000, "diameter_mm": diameter, "foci": int(n)}, surface
 
 
+def overlap(reference, prediction):
+    a, b = int(reference.sum()), int(prediction.sum())
+    tp = int(np.logical_and(reference, prediction).sum())
+    components, n = label(reference)
+    hits = int(np.count_nonzero(np.unique(components[prediction.astype(bool)])))
+    return dict(dice=2*tp/(a+b) if a+b else None, recall=tp/a if a else None,
+                precision=tp/b if b else None, missed=int(tp == 0) if a else None,
+                focus_recall=hits/n if n else None, foci=n, detected=hits,
+                reference_voxels=a, predicted_voxels=b,
+                signed_relative_error=(b-a)/a if a else None)
+
+
 def compare_masks(reference, prediction, reference_affine, prediction_affine):
     if reference.shape != prediction.shape or not np.allclose(reference_affine, prediction_affine,
                                                                rtol=0, atol=1e-5):
@@ -42,12 +54,12 @@ def compare_masks(reference, prediction, reference_affine, prediction_affine):
     ref, a = geometry(reference, reference_affine)
     pred, b = geometry(prediction, prediction_affine)
     error = abs(pred["volume_ml"] - ref["volume_ml"])
-    count = int(reference.sum() + prediction.sum())
     hd, diameter = None, None
     if len(a) and len(b):
         hd = max(float(np.percentile(cKDTree(x).query(y)[0], 95)) for x, y in ((a, b), (b, a)))
         diameter = abs(ref["diameter_mm"] - pred["diameter_mm"])
     return {"reference": ref, "prediction": pred, "empty_prediction": not len(b),
-            "dice": float(2*np.logical_and(reference, prediction).sum()/count) if count else None,
+            **overlap(reference, prediction),
+            "signed_volume_error_ml": pred["volume_ml"] - ref["volume_ml"],
             "hd95_mm": hd, "diameter_error_mm": diameter, "volume_error_ml": error,
             "relative_volume_error": error/ref["volume_ml"] if len(a) else None}

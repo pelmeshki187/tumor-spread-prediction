@@ -27,7 +27,8 @@ def records(manifest, crosswalk, split):
                 raise ValueError("Overlapping splits")
             roles[key] = role
     with crosswalk.open(encoding="utf-8-sig", newline="") as stream:
-        verified = {(r["patient_key"], r["study_uid"], r["source_id"]) for r in csv.DictReader(stream)}
+        verified = {(r["patient_key"], r["study_uid"], r["source_id"]): r["collection"]
+                    for r in csv.DictReader(stream)}
     with manifest.open(encoding="utf-8-sig", newline="") as stream:
         reader = csv.DictReader(stream)
         if reader.fieldnames != FIELDS:
@@ -42,6 +43,7 @@ def records(manifest, crosswalk, split):
         if (key, r["study_uid"], r["source_id"]) not in verified:
             raise ValueError(f"Unverified index study for {key}")
         r["role"] = roles[key]
+        r["collection"] = verified[key, r["study_uid"], r["source_id"]]
         for field in ("pre", "post1", "mask"):
             if field == "mask" and not r[field]:
                 continue
@@ -129,6 +131,9 @@ def main():
     parser.add_argument("--mode", choices=["development", "internal_test", "duke"], default="development")
     parser.add_argument("--id", type=int, default=501, choices=range(1, 1000), metavar="N")
     args = parser.parse_args()
+    if json.loads(args.split.read_text(encoding="utf-8")).get("pilot_sha256") != digest(
+            DATA/"manifests/pilot_ids.json"):
+        raise ValueError("Missing or outdated pilot exclusions")
     rows = records(args.manifest, args.crosswalk, args.split)
     name = f"Dataset{args.id:03d}_BreastDCE"
     dest = (Path(os.environ["nnUNet_raw"]) / name if args.mode == "development"

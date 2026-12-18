@@ -1,0 +1,13 @@
+{
+  "name": "s2",
+  "id": 501,
+  "preset": "M",
+  "trainer": "nnUNetTrainerDiceTopK10Loss",
+  "processes": 2,
+  "ssl": {
+    "epochs": 100,
+    "batch": 4,
+    "width": 32,
+    "seed": 42
+  }
+}
