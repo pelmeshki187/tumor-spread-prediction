@@ -29,7 +29,9 @@ def hardest(trainer, pool):
         net.eval()
         with torch.autocast("cuda", enabled=trainer.device.type == "cuda"):
             for batch in torch.from_numpy(np.stack([x for x, _ in pool])).float().split(2):
-                logits = net(batch.to(trainer.device))[0]
+                logits = net(batch.to(trainer.device))
+                if isinstance(logits, (list, tuple)):
+                    logits = logits[0]
                 prob = logits.float().softmax(1)[:, 1].flatten(1)
                 scores.append(prob.topk(min(256, prob.size(1)), dim=1).values.mean(1))
     finally:

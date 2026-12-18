@@ -59,8 +59,13 @@ def monitor(path):
 
 
 def comparison(runs):
+    compare_pair(runs, "s1", "s2", "comparison")
+    compare_pair(runs, "s2", "s2_hard", "comparison_hard")
+
+
+def compare_pair(runs, baseline, candidate, filename):
     from segmentation_report import summary
-    files = [runs/name/"roi/rois.json" for name in ("s1", "s2")]
+    files = [runs/name/"roi/rois.json" for name in (baseline, candidate)]
     if not all(p.is_file() for p in files):
         return
     a, b = map(read, files)
@@ -74,18 +79,20 @@ def comparison(runs):
     pairs = [(r, rows[1][k]) for k, r in rows[0].items()
              if "metrics" in r and "metrics" in rows[1][k]]
     changes = [{f: y["metrics"][f]-x["metrics"][f] for f in fields} for x, y in pairs]
-    result = dict(total=len(rows[0]), paired=len(pairs), s2_minus_s1=summary(changes))
-    lines = ["# S1 и S2 на валидации", "", f"Общих оценок {len(pairs)} из {len(rows[0])}.",
-             "", "| Метрика | S1 | S2 | S2 − S1 |", "|---|---:|---:|---:|"]
+    result = dict(total=len(rows[0]), paired=len(pairs))
+    result[f"{candidate}_minus_{baseline}"] = summary(changes)
+    left, right = baseline.upper(), candidate.upper()
+    lines = [f"# {left} и {right} на валидации", "", f"Общих оценок {len(pairs)} из {len(rows[0])}.",
+             "", f"| Метрика | {left} | {right} | {right} − {left} |", "|---|---:|---:|---:|"]
     if pairs:
         for field in fields:
             values = [sum(p[i]["metrics"][field] for p in pairs)/len(pairs) for i in (0, 1)]
             lines.append(f"| {field} | {values[0]:.4f} | {values[1]:.4f} | {values[1]-values[0]:+.4f} |")
-    for name, group in zip(("s1", "s2"), rows):
+    for name, group in zip((baseline, candidate), rows):
         result[name] = summary([{**r, **r.get("metrics", {})} for r in group.values()])
-    lines.append(f"| Отказы | {result['s1']['failed']} | {result['s2']['failed']} | |")
-    save_json(runs/"comparison.json", result)
-    (runs/"comparison.md").write_text("\n".join(lines)+"\n", encoding="utf-8")
+    lines.append(f"| Отказы | {result[baseline]['failed']} | {result[candidate]['failed']} | |")
+    save_json(runs/f"{filename}.json", result)
+    (runs/f"{filename}.md").write_text("\n".join(lines)+"\n", encoding="utf-8")
 
 
 def execute(cfg, action, resume):
@@ -106,6 +113,9 @@ def execute(cfg, action, resume):
                     split=read(audit)["split"], git=subprocess.check_output(
                         ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
                     scripts={p.name: sha256(p) for p in (ROOT/"scripts").glob("*.py")})
+    if cfg["trainer"] == "nnUNetTrainerDCEHard":
+        trainer_path = ROOT / "scripts/trainers/nnUNetTrainerDCEHard.py"
+        identity["scripts"][trainer_path.name] = sha256(trainer_path)
     lock = root/"experiment.json"
     if lock.exists() and read(lock) != identity:
         raise ValueError("Experiment inputs changed. Use a fresh run.")

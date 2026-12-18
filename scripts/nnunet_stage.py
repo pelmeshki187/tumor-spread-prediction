@@ -13,7 +13,12 @@ from project_data import save_json
 
 def invoke(name, *args):
     exe = Path(sys.executable).parent / ("nnUNetv2_" + name + (".exe" if os.name == "nt" else ""))
-    subprocess.run([str(exe), *map(str, args)], check=True)
+    env = os.environ.copy()
+    if "nnUNetTrainerDCEHard" in args:
+        scripts = Path(__file__).resolve().parent
+        for key, path in (("nnUNet_extTrainer", scripts / "trainers"), ("PYTHONPATH", scripts)):
+            env[key] = os.pathsep.join(filter(None, (str(path), env.get(key))))
+    subprocess.run([str(exe), *map(str, args)], check=True, env=env)
 
 
 def final_weights(number, preset, trainer="nnUNetTrainer"):
@@ -92,7 +97,8 @@ if __name__ == "__main__":
     parser.add_argument("action", choices=["plan", "train", "resume", "predict"])
     parser.add_argument("--id", type=int, default=501, dest="number")
     parser.add_argument("--preset", choices=["M", "L"], default="M")
-    parser.add_argument("--trainer", choices=["nnUNetTrainer", "nnUNetTrainerDiceTopK10Loss"],
+    parser.add_argument("--trainer", choices=["nnUNetTrainer", "nnUNetTrainerDiceTopK10Loss",
+                                              "nnUNetTrainerDCEHard"],
                         default="nnUNetTrainer")
     parser.add_argument("--processes", type=int, default=2)
     parser.add_argument("--source", type=Path)

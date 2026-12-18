@@ -22,6 +22,30 @@ class TinyNet(torch.nn.Module):
 
 
 class PilotTests(unittest.TestCase):
+    def test_mining_preserves_patient_and_all_supervision_scales(self):
+        from trainers.nnUNetTrainerDCEHard import mine_background
+        trainer = SimpleNamespace(network=TinyNet(), device=torch.device("cpu"))
+        data = torch.zeros(2, 2, 4, 4, 4)
+        data[0, 1] = .25
+        target = torch.zeros(2, 1, 4, 4, 4)
+        target[1] = 1
+        batch = {"data": data, "target": [target, target[:, :, ::2, ::2, ::2].clone()],
+                 "keys": ["negative", "positive"]}
+        image = np.zeros((2, 8, 8, 8), dtype=np.float32)
+        image[1] = 4
+        def load_case(key):
+            self.assertEqual(key, "negative")
+            return image, np.zeros_like(image[:1])
+        dataset = SimpleNamespace(load_case=load_case)
+        rng = np.random.default_rng(42)
+        selected = mine_background(trainer, batch, dataset, rng)
+        self.assertTrue((selected["data"][0, 1] == 4).all())
+        self.assertTrue((data[0, 1] == .25).all())
+        self.assertTrue(torch.equal(selected["data"][1], data[1]))
+        self.assertIs(selected["target"], batch["target"])
+        batch["target"][1][0] = -1
+        self.assertIs(mine_background(trainer, batch, dataset, rng), batch)
+
     @patch("ispy_scratch.SHAPE", np.array([4, 4, 4]))
     def test_corner_background(self):
         x = np.arange(2*8**3).reshape(2, 8, 8, 8)

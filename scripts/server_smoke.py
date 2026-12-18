@@ -114,10 +114,13 @@ class Smoke(unittest.TestCase):
             quality = json.loads((root/"development_roi/quality.json").read_text())
             self.assertEqual(quality["val/source/fake"]["n"], 2)
             from run_experiment import comparison
-            for name in ("s1", "s2"):
+            for name in ("s1", "s2", "s2_hard"):
                 save_json(root/name/"roi/rois.json", json.loads(
                     (root/"development_roi/rois.json").read_text()))
             comparison(root)
+            hard = json.loads((root/"comparison_hard.json").read_text())
+            self.assertEqual(hard["paired"], 2)
+            self.assertIn("s2_hard_minus_s2", hard)
             comparison_result = json.loads((root/"comparison.json").read_text())
             self.assertEqual(comparison_result["paired"], 2)
             self.assertEqual(comparison_result["s2_minus_s1"]["dice"]["mean"], 0)
