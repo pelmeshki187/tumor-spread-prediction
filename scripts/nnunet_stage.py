@@ -31,7 +31,14 @@ def limit_plan(path):
     plan = json.loads(path.read_text())
     config = plan["configurations"]["3d_fullres"]
     strides = config["architecture"]["arch_kwargs"]["strides"]
-    patch = [64, 96, 96]
+    # Keep about 80 mm through-plane context in both measured configurations.
+    depth = config["spacing"][0]
+    if math.isclose(depth, 2., rel_tol=1e-4):
+        patch = [40, 128, 128]
+    elif math.isclose(depth, 1.25, rel_tol=1e-4):
+        patch = [64, 96, 96]
+    else:
+        raise ValueError(f"No measured shared GPU patch for slice spacing {depth}")
     for size, limit, axis in zip(patch, config["patch_size"], zip(*strides, strict=True), strict=True):
         if size > limit or size % math.prod(axis):
             raise ValueError("Measured patch incompatible with this dataset plan")

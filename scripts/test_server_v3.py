@@ -23,7 +23,7 @@ class ServerV3(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             path = root/"plans.json"
-            cfg = dict(data_identifier="cache", patch_size=[96, 160, 160], batch_size=3,
+            cfg = dict(data_identifier="cache", patch_size=[96, 160, 160], batch_size=3, spacing=[1.25,.68,.68],
                        architecture={"arch_kwargs": {"strides": [[2, 2, 2]]*5}})
             plan = {"configurations": {"3d_fullres": cfg}}
             save_json(path, plan)
@@ -43,6 +43,12 @@ class ServerV3(unittest.TestCase):
             save_json(path, plan)
             with self.assertRaises(ValueError):
                 limit_plan(path)
+            cfg.update(patch_size=[56, 192, 160], spacing=[2., .684, .684])
+            cfg["architecture"]["arch_kwargs"]["strides"] = [[1,2,2]] + [[2,2,2]]*3 + [[1,2,2]]
+            save_json(path, plan)
+            limit_plan(path)
+            current = json.loads(path.read_text())["configurations"]["3d_fullres"]
+            self.assertEqual(current["patch_size"], [40, 128, 128])
 
     def test_isolated_false_foci(self):
         from mask_metrics import compare_masks
