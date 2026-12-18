@@ -2,6 +2,7 @@
 import argparse
 import csv
 import json
+import re
 from pathlib import Path
 
 import numpy as np
@@ -34,6 +35,45 @@ def read_export(path, ids):
     if np.linalg.matrix_rank(table.iloc[:, 1:].values - table.iloc[:, 1:].values.mean(axis=0)) < 2:
         raise ValueError("Collapsed embedding")
     return table.reindex(ids)
+
+
+def locked_split(path, out, inputs):
+    split = folds(strata(out), SEED)
+    expected = {"seed": SEED, "inputs": inputs, "folds": dict(zip(out.index, split.tolist()))}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with path.open("x") as stream:
+            json.dump(expected, stream, indent=2)
+    except FileExistsError:
+        if json.loads(path.read_text()) != expected:
+            raise ValueError("Existing Duke split or prepared inputs changed")
+    return split
+
+
+def paired_exports(reference, candidate, ids):
+    """Only encoder weights may vary. Reject changes to ROI, cohort or coverage."""
+    tables, metadata = [], []
+    for path in (reference, candidate):
+        table = read_export(path, ids)
+        meta = json.loads(path.with_suffix(".provenance.json").read_text())
+        for key in ("input_sha256", "cohort_sha256", "encoder_checkpoint"):
+            if not re.fullmatch("[0-9a-f]{64}", str(meta.get(key))):
+                raise ValueError("Missing or invalid export digest")
+        if (meta["csv_sha256"] != sha256(path) or meta["dimensions"] != table.shape[1] - 1
+                or meta["eligible"] != table.volume_mm3.count() or meta["cohort"] != len(ids)):
+            raise ValueError("Export does not match provenance")
+        tables.append(table)
+        metadata.append(meta)
+    a, b = metadata
+    if any(a[key] != b[key] for key in ("input_sha256", "cohort_sha256", "dimensions", "spec", "split")):
+        raise ValueError("Duke ROI, cohort or segmentation configuration changed")
+    if a["encoder_checkpoint"] == b["encoder_checkpoint"] or tables[0].equals(tables[1]):
+        raise ValueError("Duplicate encoder or identical features")
+    if not tables[0].volume_mm3.equals(tables[1].volume_mm3):
+        raise ValueError("Paired encoders require identical patients and volumes")
+    return tables, {name: {key: meta[key] for key in
+                          ("encoder_checkpoint", "csv_sha256", "input_sha256", "cohort_sha256")}
+                    for name, meta in zip(("D5", "D5_transfer"), metadata)}
 
 
 def pipeline(name, c):
@@ -70,8 +110,10 @@ def fit(x, out, name):
     return pipeline(name, c).fit(x, y, logisticregression__sample_weight=w), c
 
 
-def compare(x, out, split):
+def compare(x, out, split, transfer=None):
     names = ["D0", "D1", "D2", "D3"] + (["D5"] if x.shape[1] > 2 else [])
+    if transfer is not None:
+        names.append("D5_transfer")
     predictions = {name: np.full(len(out), np.nan) for name in names}
     penalties = []
     y, w = np.zeros(len(out)), np.zeros(len(out))
@@ -85,13 +127,28 @@ def compare(x, out, split):
         predictions["D0"][test] = np.mean(yt * wt)
         penalties.append({})
         for name in names[1:]:
-            model, penalties[-1][name] = fit(x[~test], train, name)
-            predictions[name][test] = model.predict_proba(x[test])[:, 1]
+            variant = name == "D5_transfer"
+            design = transfer if variant else x
+            model, penalties[-1][name] = fit(design[~test], train, "D5" if variant else name)
+            predictions[name][test] = model.predict_proba(design[test])[:, 1]
     result = evaluate(y, w, predictions, "D3", SEED)
     for name, p in predictions.items():
         result[name]["cause_specific_harrell_c_to_h"] = float(concordance_index_censored(
             y.astype(bool), np.minimum(out.time_days.to_numpy(), H), p)[0])
-    return {"models": result, "selected_C": penalties}, predictions
+    report = {"models": result, "selected_C": penalties}
+    report["D3_vs_D1"] = evaluate(y, w, {"D1": predictions["D1"], "D3": predictions["D3"]},
+                                  "D1", SEED)["D3"]
+    if transfer is not None:
+        report["transfer_vs_D5"] = transfer_effect(y, w, predictions["D5"], predictions["D5_transfer"])
+    return report, predictions
+
+
+def transfer_effect(y, w, reference, candidate):
+    effect = evaluate(y, w, {"D5": reference, "D5_transfer": candidate},
+                      "D5", SEED)["D5_transfer"]
+    low, high = effect["paired_fixed_oof_95"]
+    effect["direction"] = "lower_brier" if high < 0 else "higher_brier" if low > 0 else "inconclusive"
+    return effect
 
 
 def clinical_fallback(base, out, split):
@@ -173,26 +230,41 @@ def ensemble(x, out, split, d5):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--v2", type=Path)
-    parser.add_argument("--d4", type=Path)
+    options = parser.add_mutually_exclusive_group()
+    options.add_argument("--d4", type=Path)
+    options.add_argument("--transfer", type=Path, help="Paired alternative frozen V2 export")
     args = parser.parse_args()
-    if args.d4 and not args.v2:
-        parser.error("--d4 requires --v2")
+    if (args.d4 or args.transfer) and not args.v2:
+        parser.error("--d4 and --transfer require --v2")
     base, out, _, manifest = load_prepared(DATA / "derived/duke/baseline")
-    split = folds(strata(out), SEED)
-    save_json(DATA / "splits/prognosis.json", {"seed": SEED, "inputs": manifest["prepared_sha256"],
-                                              "folds": dict(zip(base.index, split.tolist()))})
+    split_path = DATA / "splits/prognosis.json"
+    split = locked_split(split_path, out, manifest["prepared_sha256"])
+    transfer = None
     if args.v2:
-        export = read_export(args.v2, base.index)
+        if args.transfer:
+            (export, alternative), provenance = paired_exports(args.v2, args.transfer, base.index)
+            transfer = np.column_stack([base.iloc[:, 0], np.log1p(alternative.volume_mm3),
+                                        alternative.iloc[:, 1:]])
+        else:
+            export = read_export(args.v2, base.index)
         x = np.column_stack([base.iloc[:, 0], np.log1p(export.volume_mm3), export.iloc[:, 1:]])
         mode = "server_ensemble" if args.d4 else "server_v2"
     else:
         x = base.to_numpy()
         mode = "published_proxy"
+    if args.transfer:
+        mode = "server_transfer"
     keep = np.isfinite(x).all(axis=1)
-    report, predictions = compare(x[keep], out[keep], split[keep])
+    report, predictions = compare(x[keep], out[keep], split[keep],
+                                  None if transfer is None else transfer[keep])
+    report.update(split_sha256=sha256(split_path), events=int(sum(strata(out) == 1)),
+                  early_censored=int(sum((out.event_type == 0) & (out.time_days < H))),
+                  competing_deaths=int(sum((out.event_type == 2) & (out.time_days <= H))))
+    if args.transfer:
+        report["encoders"] = provenance
     fallback, y, w = clinical_fallback(base, out, split)
     branches_full = {}
-    for name in ("D3", "D5"):
+    for name in ("D3", "D5", "D5_transfer"):
         if name in predictions:
             risk = np.full(len(out), np.nan)
             risk[keep] = predictions[name]
@@ -235,6 +307,9 @@ def main():
         report["coverage"][name] = dict(predicted=int((~missing).sum()), fallback=int(missing.sum()),
                                         fallback_events=int(sum(strata(out[missing]) == 1)))
     report["full_cohort"] = evaluate(y, w, policies, "age", SEED)
+    if args.transfer:
+        report["full_transfer_vs_D5"] = transfer_effect(
+            y, w, policies["D5_or_age"], policies["D5_transfer_or_age"])
     coverage.to_csv(private / "coverage.csv")
     pd.DataFrame({"fold": split[keep], **predictions}, index=out.index[keep]).to_csv(private / "oof.csv")
     save_json(ROOT / "reports/duke" / (mode + ".json"), report)
