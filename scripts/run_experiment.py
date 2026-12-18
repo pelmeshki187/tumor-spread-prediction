@@ -131,7 +131,7 @@ def execute(cfg, action, resume):
     from prepare_roi import prepare
     from segmentation_report import report
     opts = dict(number=cfg["id"], preset=cfg["preset"], trainer=cfg["trainer"],
-                processes=cfg["processes"])
+                processes=cfg["processes"], shared_gpu=cfg.get("shared_gpu", False))
     raw = Path(os.environ["nnUNet_raw"])/f"Dataset{cfg['id']:03d}_BreastDCE"
     audit = DATA/"manifests/audit.json"
     counts = verify(raw, read(audit))
@@ -203,9 +203,13 @@ if __name__ == "__main__":
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--action", choices=["check", "all", "segment", "score", "ssl"], default="all")
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--shared-gpu", action="store_true",
+                        help="Use the measured ResEnc M patch, batch and GPU memory limit")
     parser.add_argument("--execute", action="store_true")
     args = parser.parse_args()
     cfg = read(args.config)
+    if args.shared_gpu:
+        cfg["shared_gpu"] = True
     if args.resume and args.action in ("score", "check"):
         parser.error("Use score or check without --resume")
     print(cfg, args.action, "execute" if args.execute else "dry run")

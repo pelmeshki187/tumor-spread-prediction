@@ -17,6 +17,33 @@ from project_data import save_json, sha256
 
 
 class ServerV3(unittest.TestCase):
+    def test_shared_gpu_plan_and_cache(self):
+        from nnunet_stage import check_cache, limit_plan
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root/"plans.json"
+            cfg = dict(data_identifier="cache", patch_size=[96, 160, 160], batch_size=3,
+                       architecture={"arch_kwargs": {"strides": [[2, 2, 2]]*5}})
+            plan = {"configurations": {"3d_fullres": cfg}}
+            save_json(path, plan)
+            limit_plan(path)
+            self.assertEqual(json.loads((root/"plans.original.json").read_text()), plan)
+            current = json.loads(path.read_text())["configurations"]["3d_fullres"]
+            self.assertEqual(current["patch_size"], [64, 96, 96])
+            self.assertEqual(current["batch_size"], 2)
+            cache = root/"cache"
+            cache.mkdir()
+            for name in ("p.b2nd", "p_seg.b2nd", "p_properties.json"):
+                with self.assertRaises(ValueError):
+                    check_cache(root, path, ["p"])
+                (cache/name).write_bytes(b"fixture")
+            check_cache(root, path, ["p"])
+            cfg["architecture"]["arch_kwargs"]["strides"].append([1, 2, 2])
+            save_json(path, plan)
+            with self.assertRaises(ValueError):
+                limit_plan(path)
+
     def test_isolated_false_foci(self):
         from mask_metrics import compare_masks
         ref = np.zeros((10, 10, 10), bool)
