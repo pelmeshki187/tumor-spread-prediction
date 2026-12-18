@@ -58,14 +58,17 @@ def monitor(path):
         return None
 
 
-def comparison(runs):
-    compare_pair(runs, "s1", "s2", "comparison")
-    compare_pair(runs, "s2", "s2_hard", "comparison_hard")
+def comparison(runs, folder="roi"):
+    compare_pair(runs, "s1", "s2", "comparison", folder)
+    compare_pair(runs, "s2", "s2_hard", "comparison_hard", folder)
+    compare_pair(runs, "s1", "s2_hard", "comparison_hard_s1", folder)
 
 
-def compare_pair(runs, baseline, candidate, filename):
+def compare_pair(runs, baseline, candidate, filename, folder="roi"):
     from segmentation_report import summary
-    files = [runs/name/"roi/rois.json" for name in (baseline, candidate)]
+    files = [runs/name/folder/"rois.json" for name in (baseline, candidate)]
+    if folder != "roi":
+        filename += "_" + folder
     if not all(p.is_file() for p in files):
         return
     a, b = map(read, files)
@@ -73,11 +76,14 @@ def compare_pair(runs, baseline, candidate, filename):
         raise ValueError("Different validation cohorts")
     rows = [{r["patient_key"]: r for r in data["cases"] if r["role"] == "val"}
             for data in (a, b)]
-    if not rows[0] or rows[0].keys() != rows[1].keys():
+    if (not rows[0] or rows[0].keys() != rows[1].keys() or any(
+            len(group) != sum(r["role"] == "val" for r in data["cases"])
+            for group, data in zip(rows, (a, b)))):
         raise ValueError("Validation IDs differ")
-    fields = ("dice", "recall", "volume_error_ml")
+    fields = ("dice", "recall", "volume_error_ml", "false_foci", "false_foci_ml")
     pairs = [(r, rows[1][k]) for k, r in rows[0].items()
              if "metrics" in r and "metrics" in rows[1][k]]
+    fields = [f for f in fields if all(f in r["metrics"] for p in pairs for r in p)]
     changes = [{f: y["metrics"][f]-x["metrics"][f] for f in fields} for x, y in pairs]
     result = dict(total=len(rows[0]), paired=len(pairs))
     result[f"{candidate}_minus_{baseline}"] = summary(changes)
@@ -90,9 +96,34 @@ def compare_pair(runs, baseline, candidate, filename):
             lines.append(f"| {field} | {values[0]:.4f} | {values[1]:.4f} | {values[1]-values[0]:+.4f} |")
     for name, group in zip((baseline, candidate), rows):
         result[name] = summary([{**r, **r.get("metrics", {})} for r in group.values()])
+    if len(pairs) == len(rows[0]):
+        delta = result[f"{candidate}_minus_{baseline}"]
+        result["meets_rule"] = (delta["recall"]["mean"] > 0 and delta["dice"]["mean"] >= 0
+                                and delta["volume_error_ml"]["mean"] <= 0
+                                and result[candidate]["failed"] <= result[baseline]["failed"])
+    else:
+        result["meets_rule"] = None
     lines.append(f"| Отказы | {result[baseline]['failed']} | {result[candidate]['failed']} | |")
     save_json(runs/f"{filename}.json", result)
     (runs/f"{filename}.md").write_text("\n".join(lines)+"\n", encoding="utf-8")
+
+
+def score_validation(raw, root, weights):
+    """Use only outputs produced by the just-completed final nnU-Net validation."""
+    from prepare_roi import prepare
+    from segmentation_report import report
+    predictions = weights.parent/"validation"
+    expected = {key + ".nii.gz" for key in read(raw/"splits_final.json")[0]["val"]}
+    masks = {p.name: sha256(p) for p in predictions.glob("*.nii.gz")}
+    if not expected or masks.keys() != expected or not (predictions/"summary.json").is_file():
+        raise ValueError("Incomplete or unexpected final validation output")
+    save_json(predictions/"prediction.json", dict(segmenter_sha256=sha256(weights),
+              index_sha256=sha256(raw/"index.json"), masks=masks))
+    dest = root/"validation"
+    prepare(raw, predictions, dest, 64, 12., weights, validation_only=True)
+    report(dest/"rois.json")
+    comparison(root.parent, "validation")
+    return read(dest/"quality.json")["val/all"]
 
 
 def execute(cfg, action, resume):
@@ -130,12 +161,15 @@ def execute(cfg, action, resume):
         if action in ("all", "segment"):
             if not resume and not (Path(os.environ["nnUNet_preprocessed"])/raw.name).exists():
                 stage("plan", **opts)
-            if weights.exists() or (not resume and weights.parent.exists()):
+            if not resume and weights.parent.exists():
                 raise FileExistsError("Training output exists. Use score or resume.")
-            if resume and not (weights.parent/"checkpoint_latest.safetensors").exists():
-                raise FileNotFoundError("No latest checkpoint")
+            if resume and not any((weights.parent/f"checkpoint_{kind}.safetensors").is_file()
+                                  for kind in ("latest", "best", "final")):
+                raise FileNotFoundError("No nnU-Net checkpoint")
             stage("resume" if resume else "train", **opts)
             result["checkpoint"] = sha256(weights)
+            if action == "segment":
+                result["validation"] = score_validation(raw, root, weights)
         if action in ("all", "score"):
             if not pred.exists():
                 stage("predict", source=raw, output=pred, **opts)

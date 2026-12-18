@@ -13,7 +13,9 @@ from project_data import DATA, ROOT, save_json
 def summary(rows):
     result = dict(n=len(rows), failed=sum("error" in r for r in rows))
     for field in ("dice", "recall", "precision", "missed", "focus_recall",
-                  "signed_relative_error", "signed_volume_error_ml", "volume_error_ml", "hd95_mm"):
+                  "signed_relative_error", "signed_volume_error_ml", "volume_error_ml", "hd95_mm",
+                  "empty_prediction", "false_foci", "false_foci_ml", "diameter_error_mm",
+                  "relative_volume_error"):
         values = [r[field] for r in rows if r.get(field) is not None]
         if values:
             rng = np.random.default_rng(42)

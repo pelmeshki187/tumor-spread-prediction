@@ -35,11 +35,13 @@ def crop(images, label, size, margin):
     return ((x-x.mean())/x.std()).astype(np.float32), step
 
 
-def prepare(dataset, predictions, dest, size, margin, checkpoint):
+def prepare(dataset, predictions, dest, size, margin, checkpoint, *, validation_only=False):
     if size < 16 or margin <= 0 or not np.isfinite(margin):
         raise ValueError("Invalid crop settings")
     index = json.loads((dataset / "index.json").read_text())
     development = index["mode"] == "development"
+    if validation_only and not development:
+        raise ValueError("Validation requires development data")
     image_dir = dataset / ("imagesTr" if development else "images")
     labels = dataset / ("labelsTr" if development else "references")
     spec = {"size": size, "margin_mm": margin, "segmenter_sha256": digest(checkpoint)}
@@ -51,6 +53,8 @@ def prepare(dataset, predictions, dest, size, margin, checkpoint):
               "index_sha256": digest(dataset / "index.json"), "cases": []}
     dest.mkdir(parents=True, exist_ok=False)
     for row in index["cases"]:
+        if validation_only and row["role"] != "val":
+            continue
         key = row["patient_key"]
         status = {k: row[k] for k in ("patient_key", "role", "source_id", "study_uid")}
         status["collection"] = row.get("collection", "unknown")

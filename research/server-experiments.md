@@ -23,10 +23,12 @@
 
 ```bash
 python scripts/run_experiment.py --config configs/segmentation/s2_hard.json --action check --execute
-python scripts/run_experiment.py --config configs/segmentation/s2_hard.json --execute
+python scripts/run_experiment.py --config configs/segmentation/s2_hard.json --action segment --execute
 ```
 
-Для возобновления добавьте `--resume` при наличии последней контрольной точки. Используйте тот же checkout и конфигурацию. При прогнозе через `nnunet_stage.py` укажите `--trainer nnUNetTrainerDCEHard`. Обёртка передаёт каталог расширения в nnU-Net только в дочернем процессе. Веса и оценки пишутся отдельно от S1/S2. Когда готовы оценки обеих моделей, comparison_hard.json и comparison_hard.md содержат парное сравнение с S2. До выбора модели сравните на общих пациентах val абсолютную ошибку объёма, Dice, полноту и отказы. Внутренний тест и Duke остаются закрытыми для выбора.
+Режим `segment` использует полные маски val, полученные самим nnU-Net в конце обучения. Сверяет набор файлов с разбиением и сохраняет результаты в `runs/<имя>/validation`. Та же команда для S2 и S1 создаёт парные отчёты `comparison_hard_validation` (Hard против S2), `comparison_hard_s1_validation` (Hard против S1) и `comparison_validation` (S2 против S1). Поле `meets_rule` проверяет одинаковое правило для каждой пары. Если хотя бы одна метрика пациента отсутствует из-за сбоя оценки маски, решение откладывается. Пустая маска при непустом эталоне даёт нулевой Dice и отказ извлечения ROI. Отдельно считаем число и объём шестисвязных компонент прогноза без пересечения с эталоном. Все компоненты остаются в маске.
+
+Для возобновления добавьте `--resume` при наличии checkpoint_latest, checkpoint_best или checkpoint_final. Используйте тот же checkout и конфигурацию. Перед повтором архивируйте неполный каталог отчёта. Для выбранной модели выполните `--action score`, чтобы подготовить также train для V2. При прогнозе через `nnunet_stage.py` укажите `--trainer nnUNetTrainerDCEHard`. Внутренний тест и Duke остаются закрытыми для выбора.
 
 ## Аудит и запуск
 

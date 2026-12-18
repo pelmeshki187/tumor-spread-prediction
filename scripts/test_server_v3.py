@@ -17,6 +17,49 @@ from project_data import save_json, sha256
 
 
 class ServerV3(unittest.TestCase):
+    def test_isolated_false_foci(self):
+        from mask_metrics import compare_masks
+        ref = np.zeros((10, 10, 10), bool)
+        ref[1:4, 1:4, 1:4] = True
+        pred = ref.copy()
+        pred[4, 1, 1] = True  # overgrowth, still connected
+        pred[5, 2, 1] = True  # only diagonal contact
+        pred[7:9, 7:9, 7:9] = True
+        grid = np.diag([2., .5, 3., 1.])
+        m = compare_masks(ref, pred, grid, grid)
+        self.assertEqual(m["false_foci"], 2)
+        self.assertAlmostEqual(m["false_foci_ml"], .027)
+        self.assertAlmostEqual(m["volume_error_ml"], .030)
+        empty = compare_masks(ref, pred & False, grid, grid)
+        self.assertEqual(empty["false_foci"], 0)
+        self.assertTrue(empty["empty_prediction"])
+        self.assertEqual(empty["dice"], 0.)
+
+    def test_validation_from_final_masks(self):
+        import prepare_mri
+        from server_smoke import sample
+        from run_experiment import read, score_validation
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(prepare_mri, "RAW", Path(tmp)):
+            root = Path(tmp)
+            raw = sample(root)
+            for name in ("s1", "s2"):
+                weights = root/name/"checkpoint_final.safetensors"
+                folder = weights.parent/"validation"
+                save_json(folder/"summary.json", {})
+                weights.write_bytes(b"synthetic")
+                run = root/"runs"/name
+                for key in ("p4", "p5"):
+                    with self.assertRaises(ValueError):
+                        score_validation(raw, run, weights)
+                    (folder/f"{key}.nii.gz").write_bytes((raw/"labelsTr"/f"{key}.nii.gz").read_bytes())
+                metrics = score_validation(raw, run, weights)
+                self.assertEqual(metrics["n"], 2)
+                self.assertEqual(metrics["dice"]["mean"], 1.)
+            pair = read(root/"runs/comparison_validation.json")
+            self.assertFalse(pair["meets_rule"])
+            self.assertEqual(pair["s2_minus_s1"]["false_foci_ml"]["mean"], 0.)
+
     def test_feature_export_requires_matched_review(self):
         import prepare_mri
         from server_smoke import sample
