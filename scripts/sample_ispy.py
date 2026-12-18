@@ -1,5 +1,7 @@
 """Download a bounded, CRC-checked subset of the public BreastDCEDL I-SPY1 ZIP."""
+import argparse
 import io
+import json
 import re
 import struct
 import time
@@ -46,8 +48,28 @@ def unpack(info, data, start):
     return payload
 
 
+def selection(batch):
+    exclude = set()
+    for name, count in (("sample", 10), ("holdout", 8), ("expand", 16), ("confirm", 12),
+                        ("audit", 12), ("scratch", None)):
+        directory = DATA / "raw" / ("breastdcedl_ispy_" + name)
+        if name == batch:
+            return directory, count, exclude
+        previous = json.loads((directory / "source.json").read_text())["cases"]
+        if len(set(previous)) != count or len(previous) != count or exclude.intersection(previous):
+            raise ValueError("Invalid previous pilot split")
+        exclude.update(previous)
+    raise ValueError("Unknown batch")
+
+
 def main():
-    directory = DATA / "raw/breastdcedl_ispy_sample"
+    parser = argparse.ArgumentParser()
+    group = parser.add_mutually_exclusive_group()
+    parser.set_defaults(batch="sample")
+    for name in ("holdout", "expand", "confirm", "audit", "scratch"):
+        group.add_argument("--" + name, action="store_const", const=name, dest="batch")
+    args = parser.parse_args()
+    directory, n, exclude = selection(args.batch)
     directory.mkdir(exist_ok=True, parents=True)
     with zipfile.ZipFile(io.BytesIO(chunk(SIZE-TAIL, SIZE))) as archive:
         entries = {}
@@ -56,27 +78,51 @@ def main():
             if match:
                 key, phase = match.groups()
                 entries.setdefault(key, {})[phase] = item
-    ids = [k for k, v in entries.items() if len(v) == 3][:10]
-    if len(ids) != 10:
-        raise ValueError("Expected ten complete studies")
+    ids = [k for k, v in entries.items() if len(v) == 3 and k not in exclude][:n]
+    if n is None:
+        n = len(ids)
+        if not n or sum(i.file_size for k in ids for i in entries[k].values()) > 2_000_000_000:
+            raise ValueError("Unexpected scratch dataset size")
+    if len(ids) != n:
+        raise ValueError("Incomplete pilot selection")
+    source = directory / "source.json"
+    if source.exists() and json.loads(source.read_text())["cases"] != ids:
+        raise ValueError("Archive selection changed, refusing to replace the pilot split")
     total = TAIL
     for phases in (("mask",), ("acq0", "acq1")):
         files = [(entries[k][p], directory / f"{k}_{p}.nii.gz") for k in ids for p in phases]
         files = [(x, f) for x, f in files if not f.exists() or zlib.crc32(f.read_bytes()) != x.CRC]
-        if not files:
-            continue
-        start = min(i.header_offset for i, _ in files) + SIZE - TAIL
-        end = min(SIZE, max(i.header_offset+i.compress_size for i, _ in files) + SIZE - TAIL + 1024)
-        total += end-start
-        if total > LIMIT:
-            raise ValueError("Sample exceeds 400 MB")
-        print(f"Requesting {end-start} bytes", flush=True)
-        time.sleep(3)
-        data = chunk(start, end)
-        for info, dest in files:
-            dest.write_bytes(unpack(info, data, start))
-    save_json(directory / "source.json", {"url": URL, "cases": ids, "bytes_this_run": total})
-    print("Validated ten studies")
+        files.sort(key=lambda pair: pair[0].header_offset)
+        while files:
+            start = files[0][0].header_offset + SIZE - TAIL
+            batch = []
+            while files:
+                item = files[0][0]
+                stop = min(SIZE, item.header_offset + SIZE - TAIL + item.compress_size + 1024)
+                if batch and stop-start > (100_000_000 if args.batch == "scratch" else LIMIT):
+                    break
+                end = stop
+                batch.append(files.pop(0))
+            total += end-start
+            if total > (SIZE + TAIL if args.batch == "scratch" else LIMIT):
+                raise ValueError("Sample exceeds download budget")
+            print(f"Requesting {end-start} bytes for {len(batch)} files", flush=True)
+            for attempt in range(5):
+                time.sleep(3 * 2**attempt)
+                try:
+                    data = chunk(start, end)
+                    break
+                except (OSError, ValueError) as err:
+                    print(err, flush=True)
+                    if attempt == 4:
+                        raise
+            for info, dest in batch:
+                dest.write_bytes(unpack(info, data, start))
+    save_json(source, {"url": URL, "cases": ids, "bytes_this_run": total})
+    if exclude:
+        manifest = DATA / "manifests/pilot_ids.json"
+        save_json(manifest, sorted(set(json.loads(manifest.read_text())) | set(ids)))
+    print(f"Validated {n} studies")
 
 
 if __name__ == "__main__":

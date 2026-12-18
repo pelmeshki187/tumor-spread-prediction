@@ -64,8 +64,10 @@ if __name__ == "__main__":
                    "mama_technical/nnUNet_raw/Dataset903_BreastDCE"):
         index = json.loads((DATA / "runs" / folder / "index.json").read_text())
         ids.update(r["source_id"] for r in index["cases"])
+    for source in DATA.glob("raw/breastdcedl_ispy_*/source.json"):
+        ids.update(json.loads(source.read_text())["cases"])
     save_json(DATA / "manifests/pilot_ids.json", sorted(ids))
-    save_json(ROOT / "reports/mri_trials.json", {
+    save_json(ROOT / "reports/mri/mri_trials.json", {
         "scope": "8 train and 2 reused validation volumes per cohort. Technical comparison only.",
         "seeds": [42, 43], "ssl_seed": 42,
         "cohorts": cohorts,

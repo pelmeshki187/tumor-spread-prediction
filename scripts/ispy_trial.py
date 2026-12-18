@@ -45,7 +45,7 @@ def setup(cohort, trial, name, number):
 
 
 @torch.inference_mode()
-def evaluate(trainer, val, shape, post_only=False, on_case=None):
+def evaluate(trainer, val, shape, post_only=False, on_case=None, plane_size=None, dataset=None):
     from nnunetv2.inference.predict_from_raw_data import nnUNetPredictor
     trainer.set_deep_supervision_enabled(False)
     trainer.network.eval()
@@ -54,14 +54,22 @@ def evaluate(trainer, val, shape, post_only=False, on_case=None):
     trainer.configuration_manager.configuration["patch_size"] = shape.tolist()
     predictor.manual_initialization(trainer.network, trainer.plans_manager, trainer.configuration_manager,
                                     None, trainer.dataset_json, type(trainer).__name__, None)
-    dataset = trainer.dataset_class(trainer.preprocessed_dataset_folder, val)
+    if dataset is None:
+        dataset = trainer.dataset_class(trainer.preprocessed_dataset_folder, val)
     metrics = []
     for key in val:
         image, mask, *_ = dataset.load_case(key)
         volume = torch.from_numpy(np.array(image[:])).float()
         if post_only:
             volume[0].zero_()
+        original = volume.shape[1:]
+        if plane_size and original[:2] != (plane_size, plane_size):
+            volume = torch.nn.functional.interpolate(
+                volume[None], (plane_size, plane_size, original[-1]), mode="area")[0]
         logits = predictor.predict_sliding_window_return_logits(volume)
+        if logits.shape[1:] != original:
+            logits = torch.nn.functional.interpolate(
+                logits[None].float(), original, mode="trilinear", align_corners=False)[0]
         if not torch.isfinite(logits).all():
             raise FloatingPointError("Nonfinite predictions")
         pred = logits.argmax(0).cpu().numpy() == 1

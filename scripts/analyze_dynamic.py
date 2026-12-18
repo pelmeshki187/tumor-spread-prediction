@@ -115,7 +115,7 @@ if __name__ == "__main__":
     parser.add_argument("--steps", type=int, default=1000)
     args = parser.parse_args()
     scores = {c: analyze(c, args.steps) for c in ("mama", "ispy")}
-    save_json(ROOT / "reports" / f"dynamic64_{args.steps}.json", scores)
+    save_json(ROOT / "reports/mri" / f"dynamic64_{args.steps}.json", scores)
     for cohort, values in scores.items():
         best = max((k for k in values if k.isdigit()), key=lambda k: values[k]["dice"])
         print(cohort, values["baseline"], values["raw_50"], values["filtered_50"], best, values[best])

@@ -27,8 +27,12 @@ def main():
     parser.add_argument("--steps", type=int, default=1000)
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
+    run(args)
+
+
+def run(args, pilot=None):
     trial = DATA / "runs" / (args.cohort + "_technical")
-    out = trial / "dynamic64"
+    out = trial / "dynamic64" if pilot is None else pilot.out
     out.mkdir(exist_ok=True, parents=True)
     number = 903 if args.cohort == "mama" else 902
     name = f"Dataset{number}_BreastDCE"
@@ -44,7 +48,7 @@ def main():
     train, val = trainer.do_split()
     assert len(train) == 8 and len(val) == 2 and not set(train) & set(val)
     dataset = trainer.dataset_class(trainer.preprocessed_dataset_folder, train)
-    shape = np.full(3, 64)
+    shape = np.full(3, 64 if pilot is None else pilot.size)
     assert not (shape % np.prod(trainer.configuration_manager.pool_op_kernel_sizes, axis=0)).any()
     cases = []
     for key in train:
@@ -55,9 +59,21 @@ def main():
     scales = trainer._get_deep_supervision_scales()
     losses = []
     path = out / "latest.pt"
-    if args.resume:
-        state = torch.load(path, map_location="cpu", weights_only=True)
-        assert state["split"] == list(train) + list(val)
+    if args.resume or pilot is not None:
+        source = path if pilot is None else pilot.source
+        state = torch.load(source, map_location="cpu", weights_only=True)
+        if pilot is not None:
+            pilot.restore(state, trainer)
+        if pilot is not None and pilot.expanded:
+            extra = pilot.extend(trainer, cases)
+            if not args.resume and args.mode == "expand":
+                if state["split"] != list(train) + list(val):
+                    raise ValueError("V2 split mismatch")
+            elif state["split"] != list(train) + extra + list(val):
+                raise ValueError("Expanded split mismatch")
+            train = list(train) + extra
+        elif state["split"] != list(train) + list(val):
+            raise ValueError("Checkpoint split differs from training split")
         trainer.network.load_state_dict(state["model"])
         trainer.optimizer.load_state_dict(state["optimizer"])
         trainer.grad_scaler.load_state_dict(state["scaler"])
@@ -67,13 +83,22 @@ def main():
     elif path.exists():
         raise FileExistsError("Use --resume")
     if args.steps < max(1, len(losses)):
-        parser.error("Invalid step count")
+        raise ValueError("Invalid step count")
+    if pilot is not None and args.probe:
+        pilot.probe(trainer, val, shape)
+        return
     start = time.monotonic()
     for i in range(len(losses), args.steps):
-        if i % 8 == 0:
-            order = rng.permutation(8).tolist()
-        pairs = sample(cases[order[i % 8]], rng, shape)
+        offset = (i - 1000) % len(cases)
+        if offset == 0:
+            order = rng.permutation(len(cases)).tolist()
+        case = cases[order[offset]]
+        pairs = sample(case, rng, shape)
+        if pilot is not None:
+            pairs = pilot.select(trainer, case, pairs, shape, i)
         x, y = [torch.from_numpy(np.stack(a)).float() for a in zip(*pairs)]
+        if pilot is not None:
+            x, y = pilot.transform(x, y)
         if not y[0].any() or not x.isfinite().all():
             raise ValueError("Invalid patch")
         labels = [torch.nn.functional.interpolate(y, scale_factor=tuple(s)).long() for s in scales]
@@ -84,11 +109,17 @@ def main():
         if len(losses) % 50 == 0 or i == 0:
             print(len(losses), np.mean(losses[-50:]), round(time.monotonic()-start, 1),
                   round(torch.cuda.max_memory_allocated()/2**20))
-        if len(losses) % 250 == 0 or len(losses) == args.steps:
+        if pilot is not None:
+            if len(losses) % 500 == 0 or len(losses) == args.steps:
+                pilot.validate(trainer, val, shape, losses, rng, order, train)
+        elif len(losses) % 250 == 0 or len(losses) == args.steps:
             torch.save(dict(model=trainer.network.state_dict(), optimizer=trainer.optimizer.state_dict(),
                             scaler=trainer.grad_scaler.state_dict(), rng=rng.bit_generator.state,
                             losses=losses, order=order, split=list(train)+list(val)), out / "tmp.pt")
             (out / "tmp.pt").replace(path)
+
+    if pilot is not None:
+        return
 
     def save_case(index, prob, ref):
         np.savez(out / f"{args.steps}_{index}.npz", prob=prob, ref=ref)
