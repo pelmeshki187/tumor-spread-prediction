@@ -13,12 +13,16 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def dicom_series(directory):
+def dicom_headers(directory):
+    """Validate a classic MR series and return slices in physical order."""
+    tags = ["Modality", "NumberOfFrames", "SeriesInstanceUID", "StudyInstanceUID",
+            "PatientID", "Rows", "Columns", "SOPInstanceUID", "ImageOrientationPatient",
+            "PixelSpacing", "ImagePositionPatient"]
     items = []
     for path in sorted(directory.iterdir()):
         if path.name.startswith("."):
             continue
-        d = pydicom.dcmread(path, stop_before_pixels=True)
+        d = pydicom.dcmread(path, stop_before_pixels=True, specific_tags=tags)
         if d.Modality != "MR" or int(getattr(d, "NumberOfFrames", 1)) != 1:
             raise ValueError("Only classic single-frame MR slices supported")
         items.append((path, d))
@@ -31,6 +35,8 @@ def dicom_series(directory):
     if len({d.SOPInstanceUID for _, d in items}) != len(items):
         raise ValueError("Repeated SOPInstanceUID")
     axes = np.array(ref.ImageOrientationPatient, float).reshape(2, 3)
+    if not np.all(np.asarray(ref.PixelSpacing, float) > 0):
+        raise ValueError("Invalid pixel spacing")
     if not np.allclose(axes @ axes.T, np.eye(2), atol=1e-4):
         raise ValueError("Non-orthogonal orientation")
     for _, d in items:
@@ -44,8 +50,14 @@ def dicom_series(directory):
     step = np.median(delta @ normal)
     if step <= 0 or not np.allclose(delta, normal * step, atol=0.01, rtol=0.001):
         raise ValueError("Duplicate, irregular, missing or tilted slices")
+    return [items[i] for i in order]
+
+
+def dicom_series(directory):
+    items = dicom_headers(directory)
+    ref = items[0][1]
     reader = sitk.ImageSeriesReader()
-    reader.SetFileNames([str(items[i][0]) for i in order])
+    reader.SetFileNames([str(path) for path, _ in items])
     return reader.Execute(), (str(ref.StudyInstanceUID), str(ref.SeriesInstanceUID), str(ref.PatientID))
 
 
