@@ -174,6 +174,20 @@ class ServerV3(unittest.TestCase):
             self.assertEqual(df.D10.count(), 78)
             report = json.loads((root/"reports/duke/server_ensemble.json").read_text())
             self.assertIn("D10_vs_D5", report["ensemble"])
+            coverage = pd.read_csv(folder/"coverage.csv", index_col="patient_id")
+            for name in ("D4", "D5", "D10"):
+                self.assertIn(name+"_or_age", report["full_cohort"])
+                np.testing.assert_allclose(coverage[name+"_or_age"], df[name].reindex(ids).fillna(coverage.D1))
+                np.testing.assert_array_equal(coverage[name+"_fallback"], df[name].reindex(ids).isna())
+            self.assertEqual(report["coverage"]["D10"], dict(predicted=78, fallback=2, fallback_events=1))
+            self.assertEqual(report["coverage"]["D5"]["fallback"], 1)
+            self.assertEqual(report["coverage"]["D3"], report["coverage"]["D5"])
+            unknown = pd.read_csv(d4)
+            unknown.loc[0, "patient_id"] = "alien"
+            unknown.to_csv(d4, index=False)
+            save_json(d4.with_suffix(".provenance.json"), dict(input_sha256="same",csv_sha256=sha256(d4)))
+            with self.assertRaises(ValueError):
+                duke_nested.read_d4(d4, v2, features)
             save_json(d4.with_suffix(".provenance.json"), dict(input_sha256="other",csv_sha256=sha256(d4)))
             with self.assertRaises(ValueError):
                 duke_nested.read_d4(d4, v2, features)

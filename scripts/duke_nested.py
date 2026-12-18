@@ -113,7 +113,8 @@ def read_d4(path, v2, export):
             or meta["input_sha256"] != encoder["input_sha256"]):
         raise ValueError("D4 and D5 must use the same verified ROI manifest")
     table = pd.read_csv(path, dtype={"patient_id": str, "mask_sha256": "string"})
-    if list(table) != FIELDS or table.patient_id.isna().any() or table.patient_id.duplicated().any():
+    if (list(table) != FIELDS or table.patient_id.isna().any() or table.patient_id.duplicated().any()
+            or not table.patient_id.isin(export.index).all()):
         raise ValueError("Invalid D4 index")
     table = table.set_index("patient_id").reindex(export.index)
     valid = table.error.isna() & table.study_uid.notna()
@@ -137,6 +138,8 @@ def ensemble(x, out, split, d5):
     shared = ready & np.isfinite(d5)
     y, w = np.zeros(len(out)), np.zeros(len(out))
     summary = {"eligible": int(shared.sum()), "total": len(out), "selected_C": {},
+               "events": int(sum(strata(out[shared]) == 1)),
+               "excluded_events": int(sum(strata(out[~shared]) == 1)),
                "available_D4": int(ready.sum()), "available_D5": int(np.isfinite(d5).sum())}
     supported = True
     for k in range(5):
@@ -188,9 +191,12 @@ def main():
     keep = np.isfinite(x).all(axis=1)
     report, predictions = compare(x[keep], out[keep], split[keep])
     fallback, y, w = clinical_fallback(base, out, split)
-    mixed = fallback.copy()
-    mixed[keep] = predictions["D3"]
-    report["full_cohort"] = evaluate(y, w, {"age": fallback, "D3_or_age": mixed}, "age", SEED)
+    branches_full = {}
+    for name in ("D3", "D5"):
+        if name in predictions:
+            risk = np.full(len(out), np.nan)
+            risk[keep] = predictions[name]
+            branches_full[name] = risk
     report.update(mode=mode, seed=SEED, horizon_days=H, total=len(out), eligible=int(keep.sum()),
                   excluded_events=int(np.sum(strata(out[~keep]) == 1)),
                   inputs=manifest["prepared_sha256"], export_sha256=sha256(args.v2) if args.v2 else None)
@@ -198,10 +204,10 @@ def main():
     private.mkdir(parents=True, exist_ok=True)
     if args.d4:
         table = read_d4(args.d4, args.v2, export)
-        d5 = np.full(len(out), np.nan)
-        d5[keep] = predictions["D5"]
+        d5 = branches_full["D5"]
         features = np.column_stack([base.iloc[:, 0], np.log1p(table.volume_mm3), table[FEATURES]])
         summary, d4, d10 = ensemble(features, out, split, d5)
+        branches_full.update(D4=d4, D10=d10)
         report["ensemble"] = summary
         report["d4_sha256"] = sha256(args.d4)
         version = report["d4_sha256"] + ":" + report["export_sha256"]
@@ -217,8 +223,19 @@ def main():
                 version=version, risk=risk, status=np.where(ok, "ok", "unavailable"),
                 reason=np.where(ok, "", reason))))
         pd.concat(branches).to_csv(private / "branches.csv", index=False)
-    pd.DataFrame({"fold": split, "D1": fallback, "D3_or_age": mixed,
-                  "fallback": ~keep}, index=out.index).to_csv(private / "coverage.csv")
+    coverage = pd.DataFrame({"fold": split, "D1": fallback, "fallback": ~keep}, index=out.index)
+    policies = {"age": fallback}
+    report["coverage"] = {}
+    for name, risk in branches_full.items():
+        missing = ~np.isfinite(risk)
+        policy = name + "_or_age"
+        policies[policy] = np.where(missing, fallback, risk)
+        coverage[policy] = policies[policy]
+        coverage[name + "_fallback"] = missing
+        report["coverage"][name] = dict(predicted=int((~missing).sum()), fallback=int(missing.sum()),
+                                        fallback_events=int(sum(strata(out[missing]) == 1)))
+    report["full_cohort"] = evaluate(y, w, policies, "age", SEED)
+    coverage.to_csv(private / "coverage.csv")
     pd.DataFrame({"fold": split[keep], **predictions}, index=out.index[keep]).to_csv(private / "oof.csv")
     save_json(ROOT / "reports/duke" / (mode + ".json"), report)
 

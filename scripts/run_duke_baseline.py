@@ -56,7 +56,7 @@ def load_prepared(directory):
             raise ValueError("Feature/outcome/fold ID sets differ")
     if manifest["seed"] != SEED or manifest["n_folds"] != N_FOLDS:
         raise ValueError("Prepared folds disagree with the fixed protocol")
-    features = features.sort_values("patient_id").set_index("patient_id")
+    features = features.sort_values("patient_id").set_index("patient_id")[list(FEATURES)]
     outcomes = outcomes.set_index("patient_id").loc[features.index]
     folds = folds.set_index("patient_id").loc[features.index, "fold"]
     if set(folds) != set(range(N_FOLDS)):
