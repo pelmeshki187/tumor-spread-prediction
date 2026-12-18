@@ -15,19 +15,19 @@ from project_data import DATA, save_json
 from train_ssl import run
 
 
-def crops(dataset, dest):
+def crops(dataset, dest, margin_mm=12):
     index = json.loads((dataset / "index.json").read_text())
     rows = []
     for row in index["cases"]:
         key = row["patient_key"]
         mask, _ = read_volume(dataset / "labelsTr" / f"{key}.nii.gz")
         images = [read_volume(dataset / "imagesTr" / f"{key}_{i:04d}.nii.gz")[0] for i in range(2)]
-        roi, _ = crop(images, mask, 64, 12)
+        roi, _ = crop(images, mask, 64, margin_mm)
         target = dest / f"{key}.npy"
         np.save(target, roi, allow_pickle=False)
         rows.append({"patient_key": key, "role": row["role"], "sha256": digest(target)})
     save_json(dest / "rois.json", {"mode": "development", "cases": rows,
-              "spec": {"size": 64, "selection": "technical_reference_only"},
+              "spec": {"size": 64, "margin_mm": margin_mm, "selection": "technical_reference_only"},
               "sources": {"split": "technical_only"}})
     return rows
 

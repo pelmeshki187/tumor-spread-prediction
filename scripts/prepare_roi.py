@@ -11,7 +11,7 @@ from mri_io import affine, binary, digest, preview, read_volume, same_grid
 from project_data import save_json
 
 
-def crop(images, label, size, margin):
+def crop(images, label, size, margin, *, offset_mm=None, return_grid=False):
     mask = binary(label)
     points = np.argwhere(mask)[:, ::-1]
     if not len(points):
@@ -22,6 +22,8 @@ def crop(images, label, size, margin):
     center = label.TransformContinuousIndexToPhysicalPoint(((lo+hi)/2).tolist())
     basis = np.array(label.GetDirection()).reshape(3, 3)
     origin = np.asarray(center) - basis @ np.full(3, step*(size-1)/2)
+    if offset_mm is not None:
+        origin += basis @ np.asarray(offset_mm)
     channels = []
     for image in images:
         same_grid(label, image)
@@ -32,7 +34,8 @@ def crop(images, label, size, margin):
     # Shared scaling preserves relative contrast between phases.
     if not np.isfinite(x).all() or x.std() < 1e-6:
         raise ValueError("invalid_crop")
-    return ((x-x.mean())/x.std()).astype(np.float32), step
+    result = ((x-x.mean())/x.std()).astype(np.float32), step
+    return (*result, roi) if return_grid else result
 
 
 def prepare(dataset, predictions, dest, size, margin, checkpoint, *, validation_only=False):
