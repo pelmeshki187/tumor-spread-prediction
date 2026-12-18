@@ -1,6 +1,7 @@
 """Paired Duke prognosis on published proxies or a locked private feature export."""
 import argparse
 import csv
+import json
 from pathlib import Path
 
 import numpy as np
@@ -16,6 +17,7 @@ from prepare_duke_baseline import SEED, sha256
 from project_data import DATA, ROOT, save_json
 from run_duke_risk import H, load_prepared, weights
 from validation import evaluate, folds
+from duke_d4 import FEATURES, FIELDS
 
 
 def read_export(path, ids):
@@ -39,6 +41,8 @@ def pipeline(name, c):
         projection = make_pipeline(StandardScaler(), PCA(n_components=2, svd_solver="full"))
         prep = ColumnTransformer([("clinical_volume", "passthrough", [0, 1]),
                                   ("embedding", projection, slice(2, None))])
+    elif name == "D4":
+        prep = "passthrough"
     else:
         prep = ColumnTransformer([("inputs", "passthrough", {"D1": [0], "D2": [1], "D3": [0, 1]}[name])])
     return make_pipeline(prep, StandardScaler(), LogisticRegression(C=c, max_iter=1000))
@@ -102,10 +106,74 @@ def clinical_fallback(base, out, split):
     return p, y, w
 
 
+def read_d4(path, v2, export):
+    meta = json.loads(path.with_suffix(".provenance.json").read_text())
+    encoder = json.loads(v2.with_suffix(".provenance.json").read_text())
+    if (meta["csv_sha256"] != sha256(path) or encoder["csv_sha256"] != sha256(v2)
+            or meta["input_sha256"] != encoder["input_sha256"]):
+        raise ValueError("D4 and D5 must use the same verified ROI manifest")
+    table = pd.read_csv(path, dtype={"patient_id": str, "mask_sha256": "string"})
+    if list(table) != FIELDS or table.patient_id.isna().any() or table.patient_id.duplicated().any():
+        raise ValueError("Invalid D4 index")
+    table = table.set_index("patient_id").reindex(export.index)
+    valid = table.error.isna() & table.study_uid.notna()
+    if (table.volume_mm3[valid] <= 0).any():
+        raise ValueError("Invalid D4 volume")
+    if not table.loc[valid, "mask_sha256"].str.fullmatch("[0-9a-f]{64}", na=False).all():
+        raise ValueError("Missing mask identity")
+    if not np.isfinite(table.loc[valid, FEATURES + ["volume_mm3"]].to_numpy(float)).all():
+        raise ValueError("Incomplete D4 features")
+    shared = valid & export.volume_mm3.notna()
+    if not np.allclose(table.volume_mm3[shared], export.volume_mm3[shared], rtol=1e-8):
+        raise ValueError("D4 and D5 volumes disagree")
+    table.loc[~valid, ["volume_mm3", *FEATURES]] = np.nan
+    return table
+
+
+def ensemble(x, out, split, d5):
+    """Keep the original D5 training sets and score on common held-out rows."""
+    d4 = np.full(len(out), np.nan)
+    ready = np.isfinite(x).all(axis=1)
+    shared = ready & np.isfinite(d5)
+    y, w = np.zeros(len(out)), np.zeros(len(out))
+    summary = {"eligible": int(shared.sum()), "total": len(out), "selected_C": {},
+               "available_D4": int(ready.sum()), "available_D5": int(np.isfinite(d5).sum())}
+    supported = True
+    for k in range(5):
+        test = ready & (split == k)
+        train = ready & (split != k)
+        if not test.any():
+            continue
+        if (strata(out[train]) == 1).sum() < 3 or (strata(out[train]) != 1).sum() < 3:
+            summary["status"] = "insufficient_training_events"
+            return summary, np.full_like(d4, np.nan), np.full_like(d4, np.nan)
+        model, c = fit(x[train], out[train], "D4")
+        summary["selected_C"][str(k)] = c
+        d4[test] = model.predict_proba(x[test])[:, 1]
+        if (shared & test).any():
+            reference = out[shared & (split != k)]
+            if reference.empty or reference.time_days.max() < H:
+                supported = False
+            else:
+                y[shared & test], w[shared & test] = weights(reference, out[shared & test])
+    d10 = (d4 + d5) / 2
+    if not supported or np.unique(y[shared & (w > 0)]).size != 2:
+        summary["status"] = "insufficient_common_outcomes"
+        return summary, d4, d10
+    paired = {"D4": d4[shared], "D5": d5[shared], "D10": d10[shared]}
+    summary["models"] = evaluate(y[shared], w[shared], paired, "D4", SEED)
+    summary["D10_vs_D5"] = evaluate(y[shared], w[shared], paired, "D5", SEED)["D10"]
+    summary["status"] = "ok"
+    return summary, d4, d10
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--v2", type=Path)
+    parser.add_argument("--d4", type=Path)
     args = parser.parse_args()
+    if args.d4 and not args.v2:
+        parser.error("--d4 requires --v2")
     base, out, _, manifest = load_prepared(DATA / "derived/duke/baseline")
     split = folds(strata(out), SEED)
     save_json(DATA / "splits/prognosis.json", {"seed": SEED, "inputs": manifest["prepared_sha256"],
@@ -113,7 +181,7 @@ def main():
     if args.v2:
         export = read_export(args.v2, base.index)
         x = np.column_stack([base.iloc[:, 0], np.log1p(export.volume_mm3), export.iloc[:, 1:]])
-        mode = "server_v2"
+        mode = "server_ensemble" if args.d4 else "server_v2"
     else:
         x = base.to_numpy()
         mode = "published_proxy"
@@ -128,6 +196,27 @@ def main():
                   inputs=manifest["prepared_sha256"], export_sha256=sha256(args.v2) if args.v2 else None)
     private = DATA / "derived/duke" / mode
     private.mkdir(parents=True, exist_ok=True)
+    if args.d4:
+        table = read_d4(args.d4, args.v2, export)
+        d5 = np.full(len(out), np.nan)
+        d5[keep] = predictions["D5"]
+        features = np.column_stack([base.iloc[:, 0], np.log1p(table.volume_mm3), table[FEATURES]])
+        summary, d4, d10 = ensemble(features, out, split, d5)
+        report["ensemble"] = summary
+        report["d4_sha256"] = sha256(args.d4)
+        version = report["d4_sha256"] + ":" + report["export_sha256"]
+        branches = []
+        for name, risk in (("D4", d4), ("D5", d5), ("D10", d10)):
+            reason = table.error.fillna("missing_D4").to_numpy().copy()
+            if summary["status"] == "insufficient_training_events":
+                reason[:] = summary["status"]
+            if name in ("D5", "D10"):
+                reason[~keep] = "missing_D5"
+            ok = np.isfinite(risk)
+            branches.append(pd.DataFrame(dict(patient_id=base.index, fold=split, model=name,
+                version=version, risk=risk, status=np.where(ok, "ok", "unavailable"),
+                reason=np.where(ok, "", reason))))
+        pd.concat(branches).to_csv(private / "branches.csv", index=False)
     pd.DataFrame({"fold": split, "D1": fallback, "D3_or_age": mixed,
                   "fallback": ~keep}, index=out.index).to_csv(private / "coverage.csv")
     pd.DataFrame({"fold": split[keep], **predictions}, index=out.index[keep]).to_csv(private / "oof.csv")
