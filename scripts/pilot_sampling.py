@@ -1,9 +1,15 @@
-"""Online background mining and paired DCE transforms for the local pilot."""
+"""Patch sampling and paired DCE transforms for training and pilot experiments."""
 import numpy as np
 import torch
 import torch.nn.functional as F
 
-from ispy_trial import patch
+
+def patch(image, mask, shape, center):
+    start = np.maximum(0, np.minimum(center-shape//2, np.array(mask.shape[1:])-shape))
+    slices = (slice(None),) + tuple(slice(a, a+b) for a,b in zip(start, shape))
+    y = mask[slices]
+    pad = [(0, 0)] + [(0, int(a-b)) for a,b in zip(shape, y.shape[1:])]
+    return np.pad(np.array(image[slices]), pad), np.pad(y == 1, pad)
 
 
 def backgrounds(case, shape, rng, first, count=4):

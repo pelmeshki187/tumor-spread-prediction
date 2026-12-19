@@ -56,6 +56,17 @@ class RegistryTest(unittest.TestCase):
         self.assertEqual(rows.age_risk.iloc[-1], .2)
         self.assertAlmostEqual(rows.volume.iloc[0], 2.)
 
+    def test_legacy_published_coverage(self):
+        expected, _ = self.read()
+        self.cover = self.cover.rename(columns={"D3_fallback": "fallback"})
+        actual, _ = self.read()
+        pd.testing.assert_frame_equal(actual, expected)
+
+    def test_conflicting_flags_rejected(self):
+        self.cover["fallback"] = False
+        with self.assertRaisesRegex(ValueError, "Conflicting D3"):
+            self.read()
+
     def test_inconsistent_prediction_rejected(self):
         self.oof.iloc[0, -1] = .5
         with self.assertRaises(ValueError):

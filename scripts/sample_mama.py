@@ -45,7 +45,7 @@ def credential(window):
         import tkinter as tk
         from tkinter import ttk
         root = tk.Tk()
-        root.title("Synapse · MAMA-MIA — вход")
+        root.title("Вход в Synapse для MAMA-MIA")
         root.attributes("-topmost", True)
         root.resizable(False, False)
         panel = ttk.Frame(root, padding=18)
@@ -68,7 +68,7 @@ def credential(window):
                 return "break"
             entry.delete(0, tk.END)
             entry.insert(0, text)
-            status.set("Вставлено. Нажмите «Загрузить».")
+            status.set("Нажмите кнопку Загрузить.")
             return "break"
 
         def submit(event=None):

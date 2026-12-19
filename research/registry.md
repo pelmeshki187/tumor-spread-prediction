@@ -36,7 +36,7 @@
   из представлений SQLite при старте.
 - `derived/duke/baseline/` и результаты `scripts/duke_nested.py` в
   `derived/duke/published_proxy/{coverage,oof}.csv` нужны для опубликованных
-  объёмов. Этапы подготовки описаны в [инструкции](server-handoff.md).
+  объёмов. Этапы подготовки описаны в [README](../README.md#подготовка-duke).
   Для готовых экспортов с V2 выберите `--mode server_v2` либо
   `--mode server_ensemble`. В обоих случаях реестр показывает ветвь D5
   и её сравнение с D3. D4 и D10 остаются в отчёте эксперимента.
@@ -52,6 +52,6 @@
   Он содержит код исследования, параметры срезов и PNG без DICOM-заголовков.
   Файл храните так же, как исходные данные.
 
-Проверка логики — `uv run --locked python scripts/test_registry_app.py`.
-Приложение работает без LLM. Для дизайна использован
+Проверка логики `uv run --locked python scripts/test_registry_app.py`.
+Для дизайна использован
 [Unslop Дамира Соколовского](https://github.com/heydamir/unslop) (CC BY 4.0).

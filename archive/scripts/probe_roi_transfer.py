@@ -103,7 +103,7 @@ def report(rows, paired, seconds, peak):
              "10 МРТ с эталонными масками. Исходные роли train (8) и val (2) сохранены. "
              "Все случаи использованы только для оценки. Шесть сетей NACT работали в режиме eval. "
              "Top-1 требует gap > 0. Для каждой МРТ усреднены доли по шести направлениям "
-             "и трём seed. Единица сравнения — пациентка.", "",
+             "и трём seed. Единица сравнения - пациентка.", "",
              "| Сдвиг | 12 мм | 20 мм | Разница, п.п. | Лучше | Без изменений | Хуже |",
              "|---|---:|---:|---:|---:|---:|---:|"]
     changes = {}
@@ -116,7 +116,7 @@ def report(rows, paired, seconds, peak):
         lines.append(f"| {d} мм | {a:.2%} | {b:.2%} | {mean(delta):+.2f} | {up} | "
                      f"{delta.count(0)} | {sum(v < 0 for v in delta)} |")
     advance = up >= 6 and changes[10] > 0 and changes[5] >= 0
-    lines += ["", "**Решение** — " + ("проверить 20 мм на автоматических масках." if advance
+    lines += ["", "**Решение** - " + ("проверить 20 мм на автоматических масках." if advance
               else "оставить оба отступа для сравнения на автоматических масках."),
               "", "## Ошибки", ""]
     for m in MARGINS:
@@ -126,21 +126,21 @@ def report(rows, paired, seconds, peak):
         counts = Counter(direction(r) for r in errors)
         lines += [f"- {m} мм. Минимальный gap {worst['gap']:+.6f} у {worst['patient_key']}, "
                   f"seed {worst['seed']}, сдвиг {direction(worst)} мм по сетке МРТ. "
-                  f"Ближайшая МРТ — {worst['nearest']}. Ошибки по направлениям (из 30 на каждое) — "
+                  f"Ближайшая МРТ - {worst['nearest']}. Ошибки по направлениям (из 30 на каждое) - "
                   + (", ".join(f"{k} ({v})" for k,v in counts.most_common()) or "нет") + "."]
     for d in (5, 10):
         drops = sorted((r for r in paired if r["distance_mm"] == d and r["delta_pp"] < 0),
                        key=lambda r: r["delta_pp"])
-        lines += ["", f"Снижение Top-1 при {d} мм с увеличением отступа — " +
+        lines += ["", f"Снижение Top-1 при {d} мм с увеличением отступа - " +
                   (", ".join(f"{r['patient_key']} ({r['delta_pp']:+.2f} п.п.)" for r in drops) or "нет") + "."]
     a, b = [mean(r[f"step_mm_m{m}"] for r in paired) for m in MARGINS]
     lines += ["", "## Контроль", "",
               f"Средний шаг сетки 64³ вырос с {a:.4f} до {b:.4f} мм (+{b-a:.4f} мм). "
-              f"Минимальный охват — {min(r['coverage'] for r in rows):.3%}. "
-              f"Ничьих — {sum(r['tie'] for r in rows)}. Все 60 нулевых сдвигов прошли проверки "
+              f"Минимальный охват - {min(r['coverage'] for r in rows):.3%}. "
+              f"Ничьих - {sum(r['tie'] for r in rows)}. Все 60 нулевых сдвигов прошли проверки "
               "ROI (допуск 1e-5), сходства (≥ 0,9999) и охвата (100%).",
               "", f"{torch.cuda.get_device_name(0)}. Подготовка и оценка заняли {seconds:.1f} с. "
-              f"Пик выделенной памяти CUDA — {peak:.1f} МиБ. SHA-256 входов сохранены в sha256.txt.",
+              f"Пик выделенной памяти CUDA - {peak:.1f} МиБ. SHA-256 входов сохранены в sha256.txt.",
               "", "Окружающие ткани могут влиять на узнавание МРТ. Технический тест на десяти "
               "пациентках не доказывает полезность признаков для прогноза рецидива."]
     return "\n".join(lines)+"\n"

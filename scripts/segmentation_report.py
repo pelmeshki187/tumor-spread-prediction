@@ -86,8 +86,8 @@ def pilot():
                      f'<img loading="lazy" src="{r["key"]}.png">')
     (folder/"index.html").write_text('<meta charset="utf-8"><style>body{background:#121721;color:white;'
         'font:16px system-ui;max-width:800px;margin:auto}img{max-width:100%}</style>'
-        '<h1>I-SPY 1 · ошибки сегментации</h1>Объём в вокселях. Зелёный — совпадение, '
-        'красный — пропуск, синий — лишняя ткань. Срезы по максимуму площади каждой категории.'
+        '<h1>I-SPY 1 · ошибки сегментации</h1>Объём в вокселях. Зелёным отмечено совпадение, '
+        'красным пропуск, синим лишняя ткань. Срезы по максимуму площади каждой категории.'
         + ''.join(links), encoding="utf-8")
     save_json(ROOT/"reports/mri/ispy_errors.json", dict(median_voxels=cutoff, groups=aggregate(rows, "size")))
 

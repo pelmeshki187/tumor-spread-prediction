@@ -8,7 +8,7 @@ const escapeText = (text) =>
     .replaceAll(">", "&gt;");
 const number = (v, digits = 0) =>
   v == null
-    ? "—"
+    ? "Нет данных"
     : v.toLocaleString("ru-RU", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 const pct = (v) => number(v * 100, 1) + " %";
 const interval = (r) => r.ci95.map((v) => number(v * 100, 1)).join("–") + " %";
@@ -98,7 +98,7 @@ function scenarios(after = false) {
     ${Object.entries(data.estimates)
       .map(([k, v]) => `<tr><td>${labels[k]}</td><td>${pct(v.probability)}</td><td>${interval(v)}</td></tr>`)
       .join("")}</tbody></table></section>
-    ${footer("Rueda · Метод Аалена — Йохансена с конкурирующими событиями")}`;
+    ${footer("Rueda · Метод Аалена и Йохансена с конкурирующими событиями")}`;
   press($("first"), !after);
   press($("after"), after);
   $("first").onclick = () => scenarios(false);
@@ -162,7 +162,7 @@ function duke(p) {
         [
           "Последний контакт без зарегистрированного отдалённого рецидива",
           "Отдалённый рецидив",
-          "Конкурирующее событие — смерть",
+          "Смерть до рецидива",
         ][p.event],
       ],
     ])}</details>
@@ -307,7 +307,7 @@ async function search(initial = false) {
   if (!initial && data.count) {
     if (!$("query").value.trim()) cohort === "duke" ? benchmark() : scenarios();
     else if (data.count === 1) await openPatient(data.ids[0]);
-    else main.textContent = "Найдено записей — " + number(data.count) + ". Выберите код в списке.";
+    else main.textContent = "Найдено записей: " + number(data.count) + ". Выберите код в списке.";
   }
 }
 async function activate(key) {

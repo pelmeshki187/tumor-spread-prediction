@@ -180,7 +180,7 @@ def report(out, pairs, elapsed, peak):
              "означает более сильную реакцию на опухоль. Парное сравнение вычитает результат "
              "случайной сети из результата SimCLR на той же МРТ.",
              "", "d = 1 − cos в float64. Поправка делит каждое d на e² до вычисления разниц, "
-             "где e — норма L2 изменения исходного нормированного ROI. Повторной нормировки нет. "
+             "где e - норма L2 изменения исходного нормированного ROI. Повторной нормировки нет. "
              "Контроли подобраны по средней pre среди допустимых сдвигов с шагом 2 вокселя. "
              "При равенстве выбран меньший сдвиг. Для монтажа взята первая пригодная МРТ."]
     for m in MARGINS:
@@ -189,13 +189,13 @@ def report(out, pairs, elapsed, peak):
         lines += ["", f"## Отступ {m} мм · пригодны {len(valid)} из 10", ""]
         for r in group:
             if r["adjusted_skip_reason"]:
-                lines.append(f"- {r['patient_key']} — {r['adjusted_skip_reason']}")
+                lines.append(f"- {r['patient_key']} - {r['adjusted_skip_reason']}")
         if len(valid) < 10:
             lines += ["", "Неполная выборка увеличивает неопределённость. Пропуски не заменены нулями."]
         if not valid:
             continue
-        lines += ["", f"Медиана e в опухоли — {median(r['e_tumor'] for r in valid):.3f}, "
-                  f"медиана индивидуальных медиан e в контролях — {median(r['e_control_median'] for r in valid):.3f}.",
+        lines += ["", f"Медиана e в опухоли - {median(r['e_tumor'] for r in valid):.3f}, "
+                  f"медиана индивидуальных медиан e в контролях - {median(r['e_control_median'] for r in valid):.3f}.",
                   "", "| Сравнение | Медиана Δd | Δd > 0 | Медиана Δ(d/e²) | После поправки > 0 | Смен знака у пациенток |",
                   "|---|---:|---:|---:|---:|---:|"]
         flipped = []
@@ -206,14 +206,14 @@ def report(out, pairs, elapsed, peak):
             flips = sum(r[field]*r[field+"_adjusted"] < 0 for r in valid if r[field+"_adjusted"] is not None)
             if adj and median(raw)*median(adj) < 0:
                 flipped.append(name)
-            value = f"{median(adj):+.5e}" if adj else "—"
+            value = f"{median(adj):+.5e}" if adj else "-"
             lines.append(f"| {name} | {median(raw):+.5e} | {sum(x>0 for x in raw)}/{len(raw)} | "
                          f"{value} | {sum(x>0 for x in adj)}/{len(adj)} | {flips} |")
         if flipped:
-            lines += ["", "Медиана меняет знак после поправки у следующих сравнений — "
+            lines += ["", "Медиана меняет знак после поправки у следующих сравнений - "
                       + ", ".join(flipped) + ". Вывод зависит от величины вмешательства и остаётся неопределённым."]
-        lines += ["", f"![Сверху исходная post1, снизу после замены. Оранжевый контур — опухоль, "
-                  f"бирюзовые — контроли.](montage_{m}.png)"]
+        lines += ["", f"![Сверху исходная post1, снизу после замены. Оранжевый контур - опухоль, "
+                  f"бирюзовые - контроли.](montage_{m}.png)"]
     lines += ["", "## Ограничения", "",
               "Даже при близкой средней pre тип ткани может различаться. Более сильное изменение изображения "
               "само по себе может увеличить d. При смене знака у отдельных пациенток интерпретация неопределённа. "

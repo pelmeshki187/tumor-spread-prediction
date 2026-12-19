@@ -9,6 +9,7 @@ import torch
 from mri_io import digest
 from nnunet_stage import stage
 from prepare_mri import prepare
+from pilot_sampling import patch
 from project_data import DATA, save_json
 
 
@@ -81,14 +82,6 @@ def evaluate(trainer, val, shape, post_only=False, on_case=None, plane_size=None
         metrics.append({"dice": float(dice), "predicted_voxels": int(pred.sum()), "reference_voxels": int(ref.sum()),
                         "precision": float(tp/max(1, pred.sum())), "recall": float(tp/ref.sum())})
     return metrics
-
-
-def patch(image, mask, shape, center):
-    start = np.maximum(0, np.minimum(center-shape//2, np.array(mask.shape[1:])-shape))
-    slices = (slice(None),) + tuple(slice(a, a+b) for a,b in zip(start, shape))
-    y = mask[slices]
-    pad = [(0, 0)] + [(0, int(a-b)) for a,b in zip(shape, y.shape[1:])]
-    return np.pad(np.array(image[slices]), pad), np.pad(y == 1, pad)
 
 
 @torch.no_grad()

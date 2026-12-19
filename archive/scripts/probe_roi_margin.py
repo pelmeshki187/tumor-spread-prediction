@@ -30,11 +30,11 @@ def report(out, rows, timings, args, batch):
     totals = [sum(r["hit"] for r in val if r["margin_mm"] == m and r["distance_mm"] == 5)
               for m in (12, 20)]
     lines = ["# NACT · сравнение отступов 12 и 20 мм", "",
-             "Две валидационные МРТ. Направления и seed — повторные измерения. "
+             "Две валидационные МРТ. Направления и seed - повторные измерения. "
              "Top-1 засчитывается при строго положительной разнице между косинусным сходством "
              "со своей МРТ и лучшей чужой в галерее из 10 оригиналов одной сети.",
-             f"Ничьих по всей серии — {sum(r['tie'] for r in rows)}. "
-             f"Минимальный охват опухоли — {min(r['coverage'] for r in rows):.3%}."]
+             f"Ничьих по всей серии - {sum(r['tie'] for r in rows)}. "
+             f"Минимальный охват опухоли - {min(r['coverage'] for r in rows):.3%}."]
     wins = []
     for key in sorted({r["patient_key"] for r in val}):
         case = [r for r in val if r["patient_key"] == key]
@@ -65,7 +65,7 @@ def report(out, rows, timings, args, batch):
               "выбрать окончательный отступ или судить о рецидиве. Веса не переносить в V2.",
               "", "## Контроль", "",
               f"12 мм, seed 42 против первого теста по 130 вариантам. Максимальное абсолютное "
-              f"изменение cos — {delta:.8g}, смен ближайшего оригинала — {changes}.",
+              f"изменение cos - {delta:.8g}, смен ближайшего оригинала - {changes}.",
               f"Все нулевые сдвиги прошли проверку ROI (1e-5), сходства (≥ 0,9999) и охвата (100%).",
               "", f"{torch.cuda.get_device_name(0)}, batch {batch}, {args.epochs} эпох, width 32, workers 0, diversity 0. "
               "Время включает обучение и оценку без подготовки общего кэша. Пик выделенной памяти PyTorch.",

@@ -62,7 +62,15 @@ def duke_table(folder, mode):
     if not np.array_equal(cover.fold, folds(strata(outcomes), SEED)):
         raise ValueError("Duke folds differ")
     model = "D3" if mode == "published_proxy" else "D5"
-    absent = cover[model + "_fallback"]
+    flag = model + "_fallback"
+    if mode == "published_proxy" and "fallback" in cover:
+        # Older published-volume exports had only one fallback policy.
+        if flag in cover and not cover[flag].equals(cover["fallback"]):
+            raise ValueError("Conflicting D3 fallback flags")
+        flag = "fallback"
+    if flag not in cover:
+        raise ValueError(f"Missing {flag} in Duke coverage")
+    absent = cover[flag]
     risk = cover[model + "_or_age"]
     if (absent.dtype != bool or not risk.between(0, 1).all() or not cover.D1.between(0, 1).all()
             or not risk[absent].equals(cover.D1[absent])):
