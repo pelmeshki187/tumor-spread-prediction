@@ -1,16 +1,11 @@
 """Single-volume readers. DICOM directories must contain one classic MR series."""
-import hashlib
-from pathlib import Path
 
 import numpy as np
 import pydicom
 import SimpleITK as sitk
 from PIL import Image
 
-
-def digest(path):
-    with Path(path).open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
+from project_data import sha256 as digest
 
 
 def dicom_headers(directory):

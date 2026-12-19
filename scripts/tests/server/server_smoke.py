@@ -14,7 +14,7 @@ import SimpleITK as sitk
 import prepare_mri
 from mri_io import digest, read_volume
 from prepare_roi import prepare
-from project_data import save_json
+from project_data import ROOT, save_json
 
 
 def sample(root, size=16):
@@ -62,7 +62,6 @@ class Smoke(unittest.TestCase):
         import nnunet_stage
         import run_experiment
         from unittest.mock import patch
-        from project_data import ROOT
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ):
             root = Path(tmp)
             sample(root)
@@ -220,7 +219,7 @@ class Smoke(unittest.TestCase):
             if os.environ.get("SMOKE_MLFLOW") == "1":
                 # Exit each trainer process to release SQLite handles before cleanup on Windows.
                 for flags in (["--stop-after", "1"], ["--resume"]):
-                    subprocess.run([sys.executable, str(Path(__file__).with_name("train_ssl.py")),
+                    subprocess.run([sys.executable, str(ROOT / "scripts/train_ssl.py"),
                                     *map(str, args), "--mlflow-log", *flags,
                                     *[arg for k,v in options.items() for arg in ("--"+k, str(v))]], check=True)
                 history = json.loads((args[1] / "metrics.json").read_text())

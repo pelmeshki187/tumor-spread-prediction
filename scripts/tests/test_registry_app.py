@@ -15,7 +15,7 @@ class RegistryTest(unittest.TestCase):
         db = sqlite3.connect(":memory:")
         self.addCleanup(db.close)
         db.row_factory = sqlite3.Row
-        db.executescript(Path(__file__).with_name("rueda_schema.sql").read_text())
+        db.executescript((Path(__file__).resolve().parents[1] / "rueda_schema.sql").read_text())
         db.execute("INSERT INTO patients(metabric_id,followup_end_day) VALUES ('MB-1234',400)")
         db.execute("INSERT INTO events VALUES ('MB-1234','local',20)")
         row = lookup(db, "rueda", "", "MB-1234")

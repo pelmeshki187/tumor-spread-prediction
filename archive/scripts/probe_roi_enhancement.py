@@ -186,7 +186,7 @@ def report(out, pairs, elapsed, peak):
     for m in MARGINS:
         group = [r for r in pairs if r["margin_mm"] == m]
         valid = [r for r in group if not r["skip_reason"]]
-        lines += ["", f"## Отступ {m} мм · пригодны {len(valid)} из 10", ""]
+        lines += ["", f"## Отступ {m} мм, пригодны {len(valid)} из 10", ""]
         for r in group:
             if r["adjusted_skip_reason"]:
                 lines.append(f"- {r['patient_key']} - {r['adjusted_skip_reason']}")
@@ -219,7 +219,7 @@ def report(out, pairs, elapsed, peak):
               "само по себе может увеличить d. При смене знака у отдельных пациенток интерпретация неопределённа. "
               "Пилот измеряет чувствительность к изменению контраста и не доказывает способность прогнозировать "
               "рецидив. Оба отступа сохраняются до проверки на автоматических масках.",
-              "", f"{torch.cuda.get_device_name(0)} · {elapsed:.1f} с · пик CUDA {peak:.1f} МиБ. "
+              "", f"{torch.cuda.get_device_name(0)}, {elapsed:.1f} с, пик CUDA {peak:.1f} МиБ. "
               "Все повторы неизменённого ROI прошли проверку |d| < 1e-6."]
     (out / "summary.md").write_text("\n".join(lines)+"\n", encoding="utf-8")
 

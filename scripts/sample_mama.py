@@ -50,7 +50,7 @@ def credential(window):
         root.resizable(False, False)
         panel = ttk.Frame(root, padding=18)
         panel.grid()
-        ttk.Label(panel, text="Synapse PAT · View + Download").grid(row=0, column=0, sticky="w")
+        ttk.Label(panel, text="Synapse PAT, View + Download").grid(row=0, column=0, sticky="w")
         entry = ttk.Entry(panel, show="*", width=48)
         entry.grid(row=1, column=0, pady=10)
         status = tk.StringVar(value="Токен не сохраняется. Окно закроется через 10 минут.")

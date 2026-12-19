@@ -9,6 +9,7 @@
 Из корня репозитория в Bash с установленным uv задайте путь к постоянному хранилищу. Замените пример на каталог, внутри которого находится raw/. Выполните блок переменных в каждой новой сессии.
 
 ```bash
+export PYTHONPATH="$PWD/scripts"
 export TUMOR_DATA_ROOT=/mnt/nvme/tumor
 export nnUNet_raw="$TUMOR_DATA_ROOT/derived/nnUNet_raw"
 export nnUNet_preprocessed="$TUMOR_DATA_ROOT/derived/nnUNet_preprocessed"
@@ -37,8 +38,8 @@ uv pip install --python "$GPU_ENV/bin/python" -r configs/server-requirements.txt
 uv pip check --python "$GPU_ENV/bin/python"
 source "$GPU_ENV/bin/activate"
 python scripts/server_check.py && uv pip freeze --python "$GPU_ENV/bin/python" > "$TUMOR_DATA_ROOT/runs/a5000-packages.txt"
-SMOKE_DEVICE=cuda SMOKE_MLFLOW=1 python scripts/server_smoke.py -v Smoke.test_dicom_physical_order Smoke.test_format Smoke.test_runner Smoke.test_training
-SMOKE_RESENC=1 python scripts/server_smoke.py -v Smoke.test_resenc
+SMOKE_DEVICE=cuda SMOKE_MLFLOW=1 python scripts/tests/server/server_smoke.py -v Smoke.test_dicom_physical_order Smoke.test_format Smoke.test_runner Smoke.test_training
+SMOKE_RESENC=1 python scripts/tests/server/server_smoke.py -v Smoke.test_resenc
 ```
 
 Для последующих сессий после экспорта переменных достаточно выполнить `source "$GPU_ENV/bin/activate"`. В этом окружении запускайте GPU-команды напрямую. Локальные табличные скрипты используют окружение проекта через uv run --locked.

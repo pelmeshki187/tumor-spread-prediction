@@ -69,33 +69,22 @@ def run_repeats(features, outcomes, seeds=SEEDS):
     return repeats, assignments, predictions
 
 
+def format_range(stats):
+    if stats["mean"] is None:
+        return "недоступно"
+    return f"{stats['mean']:.3f} [{stats['minimum']:.3f}; {stats['maximum']:.3f}]"
+
+
 def write_report(path, result):
     count = len(result["configuration"]["seeds"])
     primary = result["repeats"][0]["scenarios"]["primary"]
-    lines = ["# Duke: устойчивость сравнения Cox-моделей", "",
-        f"Рабочая когорта: {primary['patients']} пациентов / {primary['distant_events']} событий. "
-        f"Выполнено {count} повторений пятиблочной валидации с полным переобучением "
-        "обработки признаков и моделей внутри каждого обучающего блока.", "",
-        "## Зафиксированная схема", "",
-        f"Seeds: {', '.join(map(str, result['configuration']['seeds']))}. "
-        "Первое разбиение воспроизводит исходный эксперимент. Все разбиения включены "
-        "в сводку, отбора по качеству нет. Для двух моделей используются общие блоки; "
-        "в сценарии исключения неоднозначного наблюдения перед смертью номера блоков "
-        "сохраняются. Возраст, log-объём, параметры Cox и правила исхода совпадают "
-        "с [первым экспериментом](baseline.md).", "",
-        "C-index агрегируется по сравнимым парам внутри блоков, IPCW C до трёх лет оценивается "
-        "средним по пяти блокам. Для каждого повторения сначала вычисляется разность "
-        "метрик двух моделей. Недоступная метрика не заменяется нулём; сводка показывает "
-        "число доступных повторений, а причины сохраняются в JSON.", "",
-        "## Результаты", "",
-        "В ячейках: среднее [минимум; максимум] по повторениям.", "",
+    lines = ["# Duke. Устойчивость моделей Cox", "",
+        f"Размер выборки: {primary['patients']}. {primary['distant_events']} событий. "
+        f"Для каждого из {count} разбиений обе [модели](baseline.md) обучены заново на общих блоках.", "",
+        "В таблице приведены среднее и диапазон по разбиениям одной когорты. "
+        "Разность рассчитана внутри каждого повтора. Пропущенные оценки исключены.", "",
         "| Сценарий | Метрика | Возраст | Возраст + объём | Парная разность | Разность > 0 / доступно |",
         "| --- | --- | ---: | ---: | ---: | ---: |"]
-
-    def fmt(stats):
-        if stats["mean"] is None:
-            return "недоступно"
-        return f"{stats['mean']:.3f} [{stats['minimum']:.3f}; {stats['maximum']:.3f}]"
 
     labels = {"primary": "Основной", "exclude_death_gap": "Без death gap"}
     metric_labels = {METRICS[0]: "C-index", METRICS[1]: "IPCW C, 3 года"}
@@ -103,23 +92,10 @@ def write_report(path, result):
         for metric, entry in metrics.items():
             diff = entry["paired_difference_age_volume_minus_age"]
             lines.append(f"| {labels[name]} | {metric_labels[metric]} | "
-                         f"{fmt(entry['models']['age'])} | {fmt(entry['models']['age_volume'])} | "
-                         f"{fmt(diff)} | {diff['positive_repeats']} / {diff['available']} |")
-    lines += ["", "## Что проверено и что остаётся", "",
-        "Повторения используют одних и тех же пациентов и зависимы между собой. "
-        "Диапазоны характеризуют чувствительность к разбиению этой когорты; "
-        "это не доверительные интервалы и не оценка неопределённости на новых пациентах. "
-        "Доля положительных разностей не является p-value или вероятностью превосходства. "
-        "Стратификация сохраняет число событий в блоках и может уменьшать наблюдаемый "
-        "разброс. [Пояснения scikit-learn](https://scikit-learn.org/stable/modules/cross_validation.html#cross-validation-iterators-with-stratification-based-on-class-labels).", "",
-        "Для оценки неопределённости нужны повторные выборки пациентов "
-        "с переобучением всего процесса и защита от попадания копий одного пациента "
-        "одновременно в обучение и проверку. Внешней валидации, абсолютного риска "
-        "и калибровки в этом сравнении нет. Ограничения исходов и происхождения признаков сохраняются.", "",
-        "Полные метрики блоков, параметры обработки, версии и SHA-256: "
-        "[stability_results.json](stability_results.json). Номера блоков и прогнозы "
-        "по пациентам сохранены только в игнорируемой Git папке `data/derived/duke/baseline/`.", ""]
-    path.write_text("\n".join(lines))
+                         f"{format_range(entry['models']['age'])} | {format_range(entry['models']['age_volume'])} | "
+                         f"{format_range(diff)} | {diff['positive_repeats']} / {diff['available']} |")
+    lines += ["", "[Разбиения, метрики и причины пропусков](stability_results.json).", ""]
+    path.write_text("\n".join(lines), encoding="utf-8")
 
 
 def main():

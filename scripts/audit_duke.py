@@ -3,14 +3,13 @@
 import argparse
 from collections import Counter
 import csv
-import hashlib
 from importlib.metadata import version
 import json
 import math
 from pathlib import Path
 import statistics
 
-from project_data import DATA
+from project_data import DATA, sha256
 
 from openpyxl import load_workbook
 
@@ -237,11 +236,9 @@ def main():
     for name, url in (TABLES | SAMPLE).items():
         path = args.data_dir / name
         if path.exists():
-            with path.open("rb") as source:
-                digest = hashlib.file_digest(source, "sha256").hexdigest()
             manifest["files"].append({"name": name, "url": url,
                 "bytes": path.stat().st_size,
-                "sha256": digest})
+                "sha256": sha256(path)})
     (args.output_dir / "source_manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     fields = list(FIELDS) + ["time_from_mri_days", "event_type", "strict_m0",
                             "extended_non_m1", "passes_outcome_qc", "flags"]

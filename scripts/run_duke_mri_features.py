@@ -23,7 +23,7 @@ from sksurv.linear_model import CoxPHSurvivalAnalysis
 from sksurv.util import Surv
 
 from audit_duke import check_unique
-from check_duke_stability import METRICS, SEEDS, describe
+from check_duke_stability import METRICS, SEEDS, describe, format_range
 from prepare_duke_baseline import FEATURES, N_FOLDS, assign_folds, save_csv, sha256, volume_value
 from run_duke_baseline import HORIZON_DAYS, aggregate_folds, harrell_metrics, ipcw_metrics, load_prepared, make_model
 
@@ -251,76 +251,33 @@ def run_experiment(features, outcomes, seeds=SEEDS, alphas=ALPHAS):
 
 
 def write_report(path, result):
-    def fmt(stats):
-        if stats["mean"] is None:
-            return "недоступно"
-        return f"{stats['mean']:.3f} [{stats['minimum']:.3f}; {stats['maximum']:.3f}]"
-
     first = result["repeats"][0]["scenarios"]
     config = result["configuration"]
-    lines = ["# Duke: девять признаков МРТ и вложенная настройка Ridge Cox", "",
-        f"{first['primary']['patients']} пациентов / {first['primary']['distant_events']} "
-        f"отдалённых рецидивов; {len(config['outer_seeds'])} повторений пятиблочной "
-        "валидации по тем же пациентам, что в [предыдущем сравнении](model_comparison.md).", "",
-        "## Входы и настройка", "",
-        "Набор зафиксирован по происхождению и смысловым группам до сравнения с исходами: "
-        "log-объём, solidity, elongation, entropy, homogeneity и четыре характеристики "
-        "кривой контрастирования (максимум, время пика, uptake и washout). "
-        "[Обоснование и первичные источники](../../research/duke-mri-feature-rationale.md). "
-        "Возраст и остальные 520 опубликованных признаков не используются. "
-        "Точные единицы/формулы части полей независимо не подтверждены; это анализ "
-        "опубликованных числовых дескрипторов исходной МРТ, без пересчёта по DICOM.", "",
-        "Три модели: прежняя Cox по объёму без штрафа, Ridge Cox по объёму и Ridge Cox "
-        "по всем девяти признакам. Для обеих Ridge-моделей alpha выбирается независимо "
-        f"из {config['alphas']} на трёх внутренних стратифицированных блоках "
-        "исключительно внешней обучающей выборки. Критерием служит Harrell C по сумме пар "
-        "внутри внутренних блоков; при равенстве в пределах 1e-12 выбирается наибольшая "
-        "alpha. Внутренний seed = 10 × внешний seed + номер внешнего блока.", "",
-        "Медиана, стандартизация и модель заново обучаются внутри каждого внутреннего "
-        "блока и затем на всей внешней обучающей части с выбранной alpha. Все девять "
-        "признаков входят в Ridge; штраф сжимает коэффициенты, автоматического отбора "
-        "по исходам нет. Постоянные столбцы сохраняются; полностью пустой обучающий "
-        "столбец Ridge заполняется нулём. Cox: ties=Efron, n_iter=200 для Ridge, "
-        "tol=1e-9. Ошибки/предупреждения сходимости прерывают расчёт и не заменяются "
-        "числом качества. [Вложенная валидация](https://scikit-learn.org/stable/auto_examples/model_selection/plot_nested_cross_validation_iris.html), "
-        "[Ridge Cox](https://scikit-survival.readthedocs.io/en/stable/user_guide/coxnet.html).", "",
-        "C-index агрегирован по парам только внутри внешних блоков; IPCW C до трёх "
-        "лет усредняется по внешним блокам с оценкой цензурирования только по их "
-        "обучающей части. Исход и правила смерти совпадают с прежним протоколом.", ""]
+    lines = ["# Duke. Девять признаков МРТ в модели Ridge Cox", "",
+        f"Внешних разбиений на пять блоков: {len(config['outer_seeds'])}. "
+        f"Штраф выбран из {config['alphas']} по C-index на трёх внутренних блоках. "
+        "Медианы и масштаб рассчитаны на обучающей части. В таблицах указаны средние и диапазоны по повторам.", "",
+        "[Признаки и источники](../../research/duke-mri-feature-rationale.md), "
+        "[результаты по блокам](mri_features_results.json).", ""]
     for scenario in SCENARIOS:
         info = first[scenario]
         lines += ["## " + ("Основная когорта" if scenario == "primary" else "Исключение death gap"), "",
-            f"{info['patients']} пациентов / {info['distant_events']} событий. "
-            "Среднее [минимум; максимум] по повторениям; разности вычислены парно "
-            "на одинаковых внешних блоках.", "",
+            f"Размер выборки: {info['patients']}. Событий: {info['distant_events']}.", "",
             "| Модель | C-index | IPCW C, 3 года | Разность C к Cox по объёму | Разность C к Ridge по объёму |",
             "| --- | ---: | ---: | ---: | ---: |"]
         for name in MODEL_COLUMNS:
             c, ipcw = (result["summary"][scenario][metric][name] for metric in METRICS)
-            lines.append(f"| {LABELS[name]} | {fmt(c['scores'])} | {fmt(ipcw['scores'])} | "
-                f"{fmt(c['paired_differences']['volume'])} | {fmt(c['paired_differences']['ridge_volume'])} |")
+            lines.append(f"| {LABELS[name]} | {format_range(c['scores'])} | {format_range(ipcw['scores'])} | "
+                f"{format_range(c['paired_differences']['volume'])} | {format_range(c['paired_differences']['ridge_volume'])} |")
         lines += ["", "Выбранные alpha по внешним блокам (число выборов):", ""]
         for name in ("ridge_volume", "ridge_mri"):
             counts = Counter(fold["tuning"]["selected_alpha"] for repeat in result["repeats"]
                              for fold in repeat["scenarios"][scenario]["models"][name]["folds"])
             lines.append(f"- {LABELS[name]}: " + ", ".join(f"{a:g}: {n}" for a, n in sorted(counts.items())))
         lines.append("")
-    lines += ["## Ограничения", "",
-        "Панель добавлена после предыдущих экспериментов на той же когорте. Вложенная "
-        "настройка защищает внешние блоки от подбора alpha, но не заменяет независимую "
-        "проверку всей последовательности исследовательских решений. Повторения "
-        "зависимы; их диапазоны не являются доверительными интервалами. "
-        "Большая часть признаков не проверялась на воспроизводимость по исходным МРТ; "
-        "доступность сегментации и различия сканеров остаются ограничениями. "
-        "Сохраняются неопределённость исходов, возможное нарушение допущений "
-        "цензурирования/пропорциональности рисков и малое число событий. Абсолютный "
-        "риск, калибровка и внешняя валидация здесь не оценивались.", "",
-        "Полные кандидаты alpha, внутренние метрики, статистики обработки, "
-        "коэффициенты внешних моделей, версии и SHA-256: "
-        "[mri_features_results.json](mri_features_results.json). Индивидуальные "
-        "признаки, внешние/внутренние блоки и баллы сохраняются только в "
-        "игнорируемой Git папке `data/derived/duke/mri_features/`.", ""]
-    path.write_text("\n".join(lines))
+    lines += ["Панель проверена на той же когорте, что и [первые модели](baseline.md). "
+        "Диапазоны показывают чувствительность к разбиению. Внешней проверки нет.", ""]
+    path.write_text("\n".join(lines), encoding="utf-8")
 
 
 def main():

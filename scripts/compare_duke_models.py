@@ -16,7 +16,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from sksurv.ensemble import GradientBoostingSurvivalAnalysis, RandomSurvivalForest
 
-from check_duke_stability import METRICS, SEEDS, describe
+from check_duke_stability import METRICS, SEEDS, describe, format_range
 from prepare_duke_baseline import FEATURES, N_FOLDS, SEED, assign_folds, save_csv, sha256
 from run_duke_baseline import HORIZON_DAYS, evaluate_scenario, load_prepared, make_model
 
@@ -86,73 +86,38 @@ def compare(features, outcomes, seeds=SEEDS):
 
 
 def write_report(path, result):
-    def fmt(stats):
-        if stats["mean"] is None:
-            return "недоступно"
-        return f"{stats['mean']:.3f} [{stats['minimum']:.3f}; {stats['maximum']:.3f}]"
-
-    lines = ["# Duke: сравнение пяти survival-моделей", "",
-        "674 пациента / 47 отдалённых рецидивов; 20 повторных пятиблочных разбиений. "
-        "Все методы обучены заново на общих блоках с обработкой признаков только по "
-        "обучающим пациентам. Исход, цензурирование и метрики соответствуют "
-        "[протоколу](../../archive/research/duke-protocol.md).", "",
-        "## Фиксированные методы", "",
-        "Три Cox-модели: возраст, log-объём, возраст + log-объём; alpha=0, ties=Efron. "
-        "Лес и бустинг получают возраст и log-объём. Медиана и стандартизация обучаются "
-        "в каждом блоке отдельно для каждой модели. Дополнительных признаков нет.", "",
-        "Random Survival Forest: 200 деревьев, глубина 3, минимум 20 пациентов в листе, "
-        "40 для разделения, оба признака доступны при разделении, bootstrap=True. "
-        "Бустинг: Cox loss, 100 деревьев глубины 1, learning_rate=0.03, минимум 20 "
-        "пациентов в листе, 40 для разделения, subsample=1, без early stopping. "
-        f"Обе модели используют random_state={MODEL_SEED}, один поток леса. Параметры выбраны "
-        "до расчёта этого сравнения, без подбора по метрикам. Полные параметры "
-        "созданных estimator-ов сохранены в JSON.", "",
-        "Ограничения сложности выбраны с учётом малого числа событий. Это сравнение "
-        "конкретных конфигураций; оно не определяет лучшую достижимую настройку каждого "
-        "семейства. Для подбора понадобится внутренняя валидация. "
-        "[Лес](https://scikit-survival.readthedocs.io/en/stable/api/generated/sksurv.ensemble.RandomSurvivalForest.html), "
-        "[бустинг](https://scikit-survival.readthedocs.io/en/stable/api/generated/sksurv.ensemble.GradientBoostingSurvivalAnalysis.html).", "",
-        "Прогноз даёт метод `predict()` соответствующей модели: больший балл означает "
-        "больший риск. Для леса это суммарная накопленная интенсивность по временам "
-        "событий обучающего блока, Cox и Cox-бустинг возвращают балл log-hazard. "
-        "Сравнивается порядок внутри каждого блока; баллы разных моделей/блоков "
-        "не объединяются в общую числовую шкалу.", "",
-        "## Основная когорта", "",
-        "Среднее [минимум; максимум] по повторениям. Разности парные, относительно "
-        "Cox по возрасту и объёму на том же разбиении. Диапазоны не являются "
-        "доверительными интервалами.", "",
+    scenarios = result["repeats"][0]["scenarios"]
+    main = scenarios["primary"]
+    subset = scenarios["exclude_death_gap"]
+    lines = ["# Duke. Сравнение пяти моделей выживаемости", "",
+        f"Размер выборки: {main['patients']}. {main['distant_events']} событий. "
+        f"Разбиений на пять блоков: {len(result['repeats'])}. "
+        "Лес и бустинг используют возраст и логарифм объёма. "
+        "Медианы и масштаб рассчитаны на обучающей части каждого блока.", "",
+        "В таблицах приведены среднее и диапазон по разбиениям. "
+        "Разности рассчитаны относительно Cox по возрасту и объёму на тех же блоках.", "",
         "| Метод | C-index | IPCW C, 3 года | Разность C | Разность IPCW C | C выше базового / доступно |",
         "| --- | ---: | ---: | ---: | ---: | ---: |"]
     primary = result["summary"]["primary"]
     for model in MODELS:
         c, ipcw = (primary[metric][model] for metric in METRICS)
         d = c["paired_difference_vs_age_volume"]
-        lines.append(f"| {LABELS[model]} | {fmt(c['scores'])} | {fmt(ipcw['scores'])} | "
-                     f"{fmt(d)} | {fmt(ipcw['paired_difference_vs_age_volume'])} | "
+        lines.append(f"| {LABELS[model]} | {format_range(c['scores'])} | {format_range(ipcw['scores'])} | "
+                     f"{format_range(d)} | {format_range(ipcw['paired_difference_vs_age_volume'])} | "
                      f"{d['positive_repeats']} / {d['available']} |")
     lines += ["", "## Исключение неоднозначного наблюдения перед смертью", "",
-        "665 пациентов / 47 событий, номера блоков сохранены из основной когорты.", "",
+        f"{subset['patients']} пациенток, {subset['distant_events']} событий. Номера блоков сохранены.", "",
         "| Метод | C-index | IPCW C, 3 года | Разность C |",
         "| --- | ---: | ---: | ---: |"]
     for model in MODELS:
         c, ipcw = (result["summary"]["exclude_death_gap"][metric][model] for metric in METRICS)
-        lines.append(f"| {LABELS[model]} | {fmt(c['scores'])} | {fmt(ipcw['scores'])} | "
-                     f"{fmt(c['paired_difference_vs_age_volume'])} |")
-    lines += ["", "## Ограничения", "",
-        "Семейства моделей добавлены после просмотра результатов первых Cox-моделей; "
-        "новые параметры зафиксированы до запуска, но эта когорта уже использована "
-        "для развития исследования. Повторения зависимы; положительные разности "
-        "не являются статистическим тестом. Выбор победителя по этой таблице "
-        "потребует дальнейшей независимой проверки. Недоступные IPCW сохраняются "
-        "с причиной, доступное число повторений приведено в JSON.", "",
-        "В [следующем эксперименте](mri_features.md) проверили девять признаков МРТ "
-        "с регуляризацией. В этом сравнении оценивали ранжирование. Абсолютный риск "
-        "и калибровку не рассчитывали.", "",
-        "Полные метрики, настройки, версии и SHA-256: "
-        "[model_comparison_results.json](model_comparison_results.json). "
-        "Индивидуальные баллы и блоки хранятся только в `data/derived/duke/baseline/` "
-        "(`comparison_scores.csv`, `comparison_folds.csv`).", ""]
-    path.write_text("\n".join(lines))
+        lines.append(f"| {LABELS[model]} | {format_range(c['scores'])} | {format_range(ipcw['scores'])} | "
+                     f"{format_range(c['paired_difference_vs_age_volume'])} |")
+    lines += ["", "Методы добавлены после просмотра первых результатов Cox. "
+        "Для подтверждения различий нужна независимая выборка.", "",
+        "[Параметры и метрики](model_comparison_results.json), "
+        "[протокол](../../archive/research/duke-protocol.md), [панель МРТ](mri_features.md).", ""]
+    path.write_text("\n".join(lines), encoding="utf-8")
 
 
 def main():
