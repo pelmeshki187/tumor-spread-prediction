@@ -28,7 +28,7 @@ def optional_number(value, convert):
         return None
     result = convert(value)
     if not math.isfinite(result):
-        raise ValueError(f"В клиническом поле ожидалось конечное число, получено {value}")
+        raise ValueError(f"В клиническом поле вместо конечного числа указано {value}")
     return result
 
 
@@ -37,7 +37,7 @@ def read_source(payload):
     headers = reader.fieldnames or []
     missing = REQUIRED_FIELDS.difference(headers)
     if missing:
-        raise ValueError(f"В исходной таблице отсутствуют столбцы {', '.join(sorted(missing))}")
+        raise ValueError(f"В исходной таблице не хватает столбцов {', '.join(sorted(missing))}")
     if len(set(headers)) != len(headers):
         raise ValueError("В заголовке исходной таблицы повторяется имя столбца")
 
@@ -46,7 +46,7 @@ def read_source(payload):
     identifiers = set()
     for line, row in enumerate(reader, start=2):
         if None in row or None in row.values():
-            raise ValueError(f"В строке {line} число полей отличается от числа заголовков")
+            raise ValueError(f"В строке {line} число полей не совпадает с числом столбцов в заголовке")
         identifier = row["METABRIC.ID"]
         if identifier in ("", "NA") or identifier in identifiers:
             raise ValueError(f"В строке {line} отсутствует или повторяется METABRIC.ID")
@@ -94,7 +94,7 @@ def read_source(payload):
         )
 
     if not patients:
-        raise ValueError("После проверок в исходной таблице не осталось подходящих историй")
+        raise ValueError("Ни одна история в исходной таблице не прошла проверку")
     return len(identifiers), patients, events, exclusions
 
 
@@ -111,7 +111,7 @@ def coverage(rows):
 
 def prepare_database(source, destination):
     if source.resolve() == destination.resolve():
-        raise ValueError("Для исходной таблицы и базы данных нужны разные пути")
+        raise ValueError("Укажите разные пути для исходной таблицы и базы данных")
     payload = source.read_bytes()
     total, patients, events, exclusions = read_source(payload)
     digest = hashlib.sha256(payload).hexdigest()
