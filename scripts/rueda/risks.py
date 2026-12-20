@@ -1,4 +1,4 @@
-"""Оценивает трёхлетний риск рецидива в двух точках наблюдения Rueda."""
+"""Оценивает трёхлетний риск рецидива в группе Rueda с начала наблюдения и после локорегионарного рецидива."""
 
 from contextlib import closing
 import json
@@ -47,7 +47,7 @@ def estimate_curves(outcomes, event_labels):
     event_codes.update({name: code for code, name in enumerate(event_labels, start=1)})
     codes = outcomes["outcome"].map(event_codes)
     if codes.isna().any():
-        raise ValueError("В выборке встретился неизвестный тип исхода")
+        raise ValueError("В выборке есть исход неизвестного типа")
     missing_events = event_labels.keys() - set(outcomes["outcome"])
     if missing_events:
         raise ValueError(f"В выборке не зарегистрированы события {', '.join(sorted(missing_events))}")
@@ -65,7 +65,7 @@ def summarize(outcomes, event_labels, curves, horizon=HORIZON_DAYS):
     times, probabilities, intervals = curves
     horizon_index = times.searchsorted(horizon, side="right") - 1
     if horizon_index < 0 or horizon > times[-1]:
-        raise ValueError("Трёхлетний срок выходит за пределы данных наблюдения")
+        raise ValueError("Наблюдение длилось меньше трёх лет. Данных для оценки риска за этот срок недостаточно.")
 
     estimates = {
         event: {
@@ -110,7 +110,7 @@ def save_plot(path, title, time_origin, event_labels, summary, curves):
     counts = " / ".join(str(count) for count in summary["at_risk_by_year"])
     axis.set(
         title=f"{title}\nЧисло историй: {summary['histories']}",
-        xlabel=f"Годы {time_origin}\nЧисло под риском на годах 0 / 1 / 2 / 3: {counts}",
+        xlabel=f"Годы {time_origin}\nПациенток под риском в начале и через 1 / 2 / 3 года: {counts}",
         ylabel="Накопленная вероятность",
         xlim=(0, 3),
         xticks=(0, 1, 2, 3),
