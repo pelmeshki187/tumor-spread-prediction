@@ -85,20 +85,20 @@ function scenarios(after = false) {
     distant: "Отдалённый рецидив",
     local_and_distant_same_day: "Оба рецидива в один день",
     death: "Смерть до рецидива",
-    event_free: "Без события",
+    event_free: "Жива без нового рецидива",
   };
   main.innerHTML = `<h1>Рецидивы в когорте Rueda</h1>
-    <p>Риск за три года по ${number(data.histories)} историям</p>
+    <p>Риск за три года. Историй наблюдения в группе — ${number(data.histories)}</p>
     <div class="switch"><button id="first">От начала наблюдения</button><button id="after">После локорегионарного рецидива</button></div>
     <figure><div class="row"><h2>${after ? "Отдалённый рецидив после локорегионарного" : "Отдалённый рецидив как первое событие"}</h2><small>Срок в месяцах</small></div>
     <div class="stat"><strong>${pct(r.probability)}</strong><span>95% ДИ ${interval(r)}</span></div>
     <svg id="curve" class="chart" height="212" role="img" aria-label="Накопленная вероятность отдалённого рецидива с 95% доверительным интервалом"></svg>
-    <div id="readout"></div><small>Под риском на 0, 12, 24 и 36 месяцах: ${data.at_risk_by_year.map((n) => number(n)).join(" / ")}</small></figure>
+    <div id="readout"></div><small>Пациенток под риском в точке отсчёта и через 12, 24 и 36 месяцев: ${data.at_risk_by_year.map((n) => number(n)).join(" / ")}</small></figure>
     <section><h2>Исходы к концу третьего года</h2><table><thead><tr><th>Исход</th><th>Вероятность</th><th>95% ДИ</th></tr></thead><tbody>
     ${Object.entries(data.estimates)
       .map(([k, v]) => `<tr><td>${labels[k]}</td><td>${pct(v.probability)}</td><td>${interval(v)}</td></tr>`)
       .join("")}</tbody></table></section>
-    ${footer("Метод Аалена и Йохансена с конкурирующими событиями")}`;
+    ${footer("Метод Аалена — Йохансена с учётом конкурирующих событий")}`;
   press($("first"), !after);
   press($("after"), after);
   $("first").onclick = () => scenarios(false);
@@ -121,27 +121,27 @@ const timeline = (rows) =>
 function historyRueda(p) {
   main.innerHTML = `<h1>${escapeText(p.id)}</h1><p>История наблюдения Rueda</p>
     ${facts([
-      ["Возраст при диагнозе, лет", number(p.age, 1)],
+      ["Возраст на момент диагноза, лет", number(p.age, 1)],
       ["Стадия", p.stage],
-      ["Размер, мм", number(p.tumor_size_mm)],
+      ["Размер опухоли, мм", number(p.tumor_size_mm)],
       ["Статус ER", p.er_status],
     ])}
-    <figure><h2>События от начала наблюдения</h2>${timeline([
+    <figure><h2>Ход наблюдения</h2>${timeline([
       [0, "Начало наблюдения"],
       [p.local_day, "Локорегионарный рецидив"],
       [p.distant_day, "Отдалённый рецидив"],
       [p.death_day, "Смерть"],
       [p.death_day == null ? p.followup_end_day : null, "Последний контакт"],
     ])}</figure>
-    <p>Для этой записи доступна история. Вероятности рассчитаны только для группы.</p>
-    <button class="primary" id="back">Открыть групповой сценарий</button>${footer("Rueda, таблица 5")}`;
+    <p>Риск рассчитан для всей группы. Индивидуального прогноза для этой пациентки нет.</p>
+    <button class="primary" id="back">Посмотреть риск в группе</button>${footer("Rueda, таблица 5")}`;
   $("back").onclick = () =>
     scenarios(p.local_day != null && (p.distant_day == null || p.local_day < p.distant_day));
 }
 function duke(p) {
   const model = meta.duke.model;
   const label =
-    model === "D3" ? "Возраст и опубликованный объём" : "Возраст, автоматический объём и признаки МРТ";
+    model === "D3" ? "Возраст и опубликованный объём" : "Возраст, объём по маске сети и признаки МРТ";
   const values = [
     ["Только возраст", p.age_risk],
     [label, p.risk],
@@ -149,18 +149,18 @@ function duke(p) {
   const max = Math.min(1, Math.max(0.1, Math.ceil(Math.max(p.risk, p.age_risk) * 10) / 10));
   main.innerHTML = `<h1>${escapeText(p.id)}</h1><p>Duke. Исходная МРТ. Блок ${p.fold + 1} из 5</p>
     ${facts([["Возраст при МРТ, лет", number(p.age, 1)], ...(model === "D3" ? [["Опубликованный объём, мл", number(p.volume, 2)]] : [])])}
-    <figure><h2>Риск отдалённого рецидива за три года от МРТ</h2>
+    <figure><h2>Риск отдалённого рецидива за три года после МРТ</h2>
     <div class="stat"><strong>${pct(p.risk ?? p.age_risk)}</strong>${p.risk == null ? "Оценка только по возрасту" : label}</div>
     ${values.map(([k, v]) => (v == null ? "" : `<div class="row"><span>${k}</span><b>${pct(v)}</b></div><svg class="bar" aria-hidden="true"><rect width="100%" height="12" rx="4" fill="#e7eeeb"/><rect width="${(v / max) * 100}%" height="12" rx="4" fill="${k === "Только возраст" ? "#718982" : "#006958"}"/></svg>`)).join("")}
-    <small>Шкала от 0 до ${pct(max)}. Модели обучены без данных пациентки</small></figure>
-    ${p.risk == null ? '<div class="notice">Для модели с МРТ недостаточно данных. Показана оценка по возрасту.</div>' : ""}
-    <p>Снимки этой пациентки не подключены. Индивидуальный доверительный интервал не рассчитывался.</p>
-    <details><summary>Показать фактический исход после МРТ</summary>${timeline([
+    <small>Шкала от 0 до ${pct(max)}. Данные этой пациентки не использовали при обучении моделей.</small></figure>
+    ${p.risk == null ? '<div class="notice">Для прогноза с учётом МРТ не хватает данных. Риск рассчитан только по возрасту.</div>' : ""}
+    <p>Снимки этой пациентки в реестре недоступны. Для индивидуального прогноза доверительный интервал не рассчитывали.</p>
+    <details><summary>Что произошло после МРТ</summary>${timeline([
       [0, "Исходная МРТ"],
       [
         p.days,
         [
-          "Последний контакт без зарегистрированного отдалённого рецидива",
+          "Последний контакт. К этому дню отдалённый рецидив не зарегистрирован.",
           "Отдалённый рецидив",
           "Смерть до рецидива",
         ][p.event],
@@ -174,7 +174,7 @@ function benchmark() {
   const r = b.models[model],
     delta = r["delta_vs_" + b.reference];
   const [lo, hi] = r.paired_fixed_oof_95;
-  const volume = model === "D3" ? "опубликованный" : "автоматический";
+  const volume = model === "D3" ? "из публикации" : "по маске сети";
   const labels = {
     D0: "Средний риск группы",
     D1: "Возраст",
@@ -183,18 +183,18 @@ function benchmark() {
     D5: "Возраст, объём и признаки МРТ",
   };
   main.innerHTML = `<h1>Сравнение моделей Duke</h1>
-   <p>Отдалённый рецидив за три года от МРТ, ${volume} объём опухоли</p>
+   <p>Риск отдалённого рецидива за три года после МРТ. Объём опухоли ${volume}.</p>
    ${facts([
-     ["Сравнение", b.eligible + " из " + b.total],
-     ["События", b.events],
+     ["Пациенток в сравнении", b.eligible + " из " + b.total],
+     ["Отдалённых рецидивов", b.events],
      ["Раннее цензурирование", b.early],
    ])}
    <figure><h2>Разность ошибок Бриера</h2>
    <p>«${labels[model]}» минус «${labels[b.reference]}»</p>
    <div class="stat"><strong>${number(delta, 5)}</strong><span>95% ДИ от ${number(lo, 5)} до ${number(hi, 5)}</span></div>
-   <p>${hi < 0 ? "У модели «" + labels[model] + "» ошибка ниже в этом сравнении." : lo > 0 ? "У модели «" + labels[model] + "» ошибка выше в этом сравнении." : "Интервал включает ноль. Преимущество не подтверждено."}
-   Интервал рассчитан по 2 000 парным выборкам с фиксированными прогнозами.</p></figure>
-   <section><h2>Качество на пяти проверочных блоках</h2>
+   <p>${hi < 0 ? "У модели «" + labels[model] + "» ошибка ниже в этом сравнении." : lo > 0 ? "У модели «" + labels[model] + "» ошибка выше в этом сравнении." : "Интервал включает ноль. Установить, какая модель точнее, не удалось."}
+   Для расчёта интервала использовали 2 000 парных выборок. Прогнозы оставались неизменными.</p></figure>
+   <section><h2>Результаты проверки на пяти блоках</h2>
    <table><thead><tr><th>Модель</th><th>Ошибка Бриера ↓</th><th>AUC ↑</th><th>Средний риск</th></tr></thead><tbody>
    ${Object.entries(b.models)
      .map(
@@ -203,7 +203,7 @@ function benchmark() {
      )
      .join("")}</tbody></table>
    <p>Чем меньше ошибка Бриера, тем точнее вероятности. Чем выше площадь под ROC-кривой (AUC), тем лучше модель различает исходы.</p>
-   <p>Частота с учётом цензурирования составляет ${pct(r.observed)}. Все модели оценены на одной группе без резервных прогнозов.</p></section>
+   <p>Частота отдалённых рецидивов с учётом цензурирования составляет ${pct(r.observed)}. Модели сравнивали на одной и той же группе. Резервные прогнозы в сравнение не включали.</p></section>
    ${footer("Взвешивание по обратной вероятности наблюдения (IPCW)")}`;
 }
 function preview() {
@@ -215,8 +215,8 @@ function preview() {
    <div class="scan"><img id="image" alt="Аксиальный срез МРТ молочной железы"></div>
    <div class="row"><label for="slice" id="sliceText"></label><label><input id="overlay" type="checkbox" checked>Экспертная маска</label></div>
    <input id="slice" type="range" min="${p.start}" max="${p.stop - 1}" value="${p.center}">
-   <p>Показаны ${p.stop - p.start} срезов вокруг максимальной площади разметки с шагом ${number(p.spacing[2], 1)} мм. Маска выделена оранжевым.</p>
-   <footer>Демонстрационный снимок. Прогноз Duke неприменим.</footer>`;
+   <p>Показаны срез с наибольшей площадью разметки и соседние срезы. Всего срезов — ${p.stop - p.start}. Шаг между ними — ${number(p.spacing[2], 1)} мм. Оранжевым выделена экспертная маска.</p>
+   <footer>Это учебный пример из I-SPY 2. Прогноз Duke к нему не относится.</footer>`;
   let phase = 1;
   function show() {
     const z = Number($("slice").value);
@@ -270,7 +270,7 @@ async function search(initial = false) {
   );
   if (turn !== revision) return;
   if (!data) {
-    main.textContent = "Реестр недоступен. Проверьте запуск приложения.";
+    main.textContent = "Реестр недоступен. Проверьте, запущено ли приложение.";
     return;
   }
   $("count").textContent = number(data.count);
@@ -302,7 +302,7 @@ async function search(initial = false) {
     list.textContent = "Нет совпадений";
     ++detailVersion;
     reset();
-    main.innerHTML = "<h1>Запись не найдена</h1><p>Проверьте код или переключите когорту.</p>";
+    main.innerHTML = "<h1>Запись не найдена</h1><p>Проверьте код или выберите другую группу.</p>";
     press($("overview"), false);
   }
   if (initial && cohort === "duke") benchmark();
@@ -321,7 +321,7 @@ async function activate(key) {
   document.querySelector(".layout").classList.toggle("viewer", key === "pilot");
   $("list").replaceChildren();
   $("count").textContent = "";
-  $("overview").textContent = key === "duke" ? "Сравнение моделей" : "Сценарии группы";
+  $("overview").textContent = key === "duke" ? "Сравнение моделей" : "Риск в группе";
   $("query").value = "";
   if (key === "pilot") {
     preview();
