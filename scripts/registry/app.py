@@ -110,7 +110,7 @@ def build(data, mode):
         with zipfile.ZipFile(preview) as z:
             meta["pilot"] = json.loads(z.read("meta.json"))
     if not meta:
-        raise ValueError("Нет данных Rueda или Duke. Проверьте TUMOR_DATA_ROOT")
+        raise ValueError("Не найдены данные ни для Rueda, ни для Duke. Проверьте путь в TUMOR_DATA_ROOT.")
     db.execute("PRAGMA query_only=ON")
     return db, meta
 
