@@ -81,3 +81,56 @@ box(5,.62,6.5,'Сравнение прогнозов\nна одних и тех 
 arrow(2.48,1.87,3.8,1.06)
 arrow(7.52,1.87,6.2,1.06)
 save(fig,'03-models')
+
+
+def number(x, digits=1):
+    return f'{x:.{digits}f}'.replace('.', ',').replace('-', '−')
+
+
+def chart(title, subtitle, left=.08):
+    fig, ax = plt.subplots(figsize=(10, 4.65))
+    fig.subplots_adjust(left=left, right=.96, top=.77, bottom=.16)
+    fig.text(.03, .91, title, size=16, weight='bold')
+    fig.text(.03, .84, subtitle, size=11, color='#405969')
+    ax.tick_params(length=0, pad=8)
+    return fig, ax
+
+
+external = data('mri/distribution.json')
+counts = external['hist']
+groups = external['by_ml']  # Lower bound, count, Dice and signed error (median, Q1, Q3)
+assert sum(counts) == sum(row[1] for row in groups) == data('mri/external.json')['results']['duke/all']['n']
+fig, ax = chart('Насколько разметка сети совпадала с экспертной',
+                'Duke  ·  291 МРТ  ·  Над столбцами указано число исследований.')
+bars = ax.bar([i+.5 for i in range(10)], counts, width=1, color=blue, edgecolor='white')
+ax.bar_label(bars, padding=4, weight='bold')
+ax.set(xlim=(0, 10), ylim=(0, 100), xticks=range(11),
+       xticklabels=[number(i/10) for i in range(11)],
+       xlabel='Коэффициент Dice от 0 (нет пересечения) до 1 (полное совпадение)')
+ax.grid(axis='y', color='#dce6eb')
+save(fig, '04-dice')
+
+fig, ax = chart('При объёме от 20 мл сеть чаще занижала результат',
+                'Duke  ·  291 МРТ  ·  Столбцы показывают медиану разности между оценкой сети и эксперта.', .21)
+labels = ['Менее 1 мл', '1–2 мл', '2–5 мл', '5–10 мл', '10–20 мл', '20–50 мл', '50–100 мл', 'От 100 мл']
+errors = [row[3][0] for row in groups]
+bars = ax.barh(labels, errors, color=[amber if v < 0 else teal for v in errors], height=.62)
+ax.bar_label(bars, labels=[('+' if v>0 else '')+number(v)+' мл' for v in errors], padding=6, weight='bold')
+ax.axvline(0, color=ink, lw=1)
+ax.invert_yaxis()
+ax.set(xlim=(-24, 5), xticks=[])
+ax.set_xlabel('Слева от нуля сеть занизила объём, справа — завысила', labelpad=15)
+save(fig, '05-volume-duke')
+
+models = data('duke/server_v2.json')['models']
+fig, ax = chart('Как модели различали высокий и низкий риск рецидива',
+                'Duke  ·  645 пациенток  ·  29 отдалённых рецидивов за три года  ·  Чем выше AUC, тем лучше.', .31)
+labels = ['Только объём', 'Возраст и объём', 'Возраст, объём и признаки МРТ', 'Только возраст', 'Средний риск группы']
+scores = [models[k]['auc'] for k in ('D2', 'D3', 'D5', 'D1', 'D0')]
+bars = ax.barh(labels, scores, height=.56, color=blue)
+ax.bar_label(bars, labels=[number(v, 3) for v in scores], weight='bold', padding=13)
+ax.invert_yaxis()
+ax.set(xlim=(0, 1), xticks=[0, .25, .5, .75, 1], xticklabels=['0', '0,25', '0,5', '0,75', '1'])
+ax.axvline(.5, color=ink, ls='--', lw=1.3)
+ax.set_xlabel('При случайном ранжировании AUC равна 0,5', labelpad=9)
+save(fig, '06-auc')
