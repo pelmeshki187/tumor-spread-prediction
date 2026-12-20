@@ -17,7 +17,7 @@ plt.rcParams.update({'text.color':ink, 'axes.labelcolor':ink, 'xtick.color':ink,
                      'axes.spines.bottom':False, 'axes.axisbelow':True})
 
 def data(name):
-    return json.loads((ROOT.parent/'reports'/name).read_text(encoding='utf-8'))
+    return json.loads((ROOT/'results'/name).read_text(encoding='utf-8'))
 
 def save(fig, name):
     fig.savefig(OUT/(name+'.png'), dpi=300, bbox_inches='tight', pad_inches=.18)
@@ -48,7 +48,7 @@ a=data('rueda/risk_summary.json')['analyses']['outcomes_after_local']['estimates
 interval('01-rueda','Три года после локорегионарного рецидива',
          ['Отдалённый рецидив','Смерть до него','Жива без отдалённого\nрецидива'],
          [a[k] for k in ('distant','death','event_free')],100,(0,60),'Вероятность, %',2)
-g=data('internal501.features.v2.json')['groups']
+g=data('mri/internal.json')['groups']
 interval('02-volume','Ошибка измерения объёма на I-SPY 2',
          ['Все (196)','От 1 до <10 мл (96)','От 10 мл (100)'],
          [g[k]['signed_volume_error_ml'] for k in ('all','size/1-10ml','size/>=10ml')],
@@ -63,21 +63,21 @@ def box(x,y,w,label,color=ink):
     ax.text(x,y,label,ha='center',va='center',fontsize=11,color=color,weight='bold')
 def arrow(x,y,u,v):
     ax.annotate('',xy=(u,v),xytext=(x,y),arrowprops=dict(arrowstyle='-|>',lw=1.4,color=ink))
-box(1.36,5.45,2.53,'МРТ Duke\npre и post1')
-box(5,5.45,3.35,'S2 Hard\nмаска опухоли')
-box(8.64,5.45,2.53,'V2 на области\nопухоли',teal)
+box(1.36,5.45,2.53,'МРТ до и после\nконтраста')
+box(5,5.45,3.35,'nnU-Net v2\nМаска опухоли')
+box(8.64,5.45,2.53,'3D ResNet-18\nПризнаки МРТ',teal)
 arrow(2.67,5.45,3.26,5.45)
 arrow(6.72,5.45,7.31,5.45)
 box(5,3.92,3.36,'Возраст и объём')
-box(8.64,3.92,2.53,'PCA\n256 признаков → 2',teal)
+box(8.64,3.92,2.53,'Две главные\nкомпоненты',teal)
 arrow(5,5.02,5,4.36)
 arrow(8.64,5.02,8.64,4.36)
-box(2.48,2.3,4.48,'D3  ·  возраст и объём\nРиск за три года',blue)
-box(7.52,2.3,4.48,'D5  ·  возраст, объём и 2 компоненты\nРиск за три года',teal)
+box(2.48,2.3,4.48,'Возраст и объём\nРиск за три года',blue)
+box(7.52,2.3,4.48,'Возраст, объём и признаки МРТ\nРиск за три года',teal)
 arrow(4.2,3.48,2.48,2.74)
 arrow(5.8,3.48,6.6,2.74)
 arrow(8.64,3.48,8.64,2.74)
-box(5,.62,6.5,'Дополнительный ансамбль\nСреднее вероятностей D3 и D5')
+box(5,.62,6.5,'Сравнение прогнозов\nна одних и тех же пациентках')
 arrow(2.48,1.87,3.8,1.06)
 arrow(7.52,1.87,6.2,1.06)
 save(fig,'03-models')

@@ -1,5 +1,6 @@
 """Paired, conditional evaluation of held-out patient predictions."""
 import numpy as np
+from sksurv.nonparametric import kaplan_meier_estimator
 from sklearn.metrics import roc_auc_score
 from sklearn.model_selection import StratifiedKFold
 
@@ -28,3 +29,20 @@ def evaluate(y, w, predictions, reference, seed):
             "paired_fixed_oof_95": np.quantile(diff[samples].mean(axis=1), [.025, .975]).tolist(),
         }
     return result
+
+
+H = 3 * 365.25
+
+
+def weights(train, sample):
+    # Events precede censoring on tied days. Use G(t-) for an observed event.
+    times, survival = kaplan_meier_estimator(
+        train.event_type.to_numpy() != 0, train.time_days.to_numpy(), reverse=True)
+    if times[-1] < H:
+        raise ValueError("No training support at horizon")
+    t = sample.time_days.to_numpy()
+    event = sample.event_type.to_numpy()
+    g = np.r_[1., survival][times.searchsorted(np.minimum(t, H), side="left")]
+    if np.any(g <= 0):
+        raise ValueError("Zero censoring survival")
+    return ((event == 1) & (t <= H)).astype(int), ((event != 0) | (t >= H)) / g

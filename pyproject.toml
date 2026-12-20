@@ -1,7 +1,7 @@
 [project]
 name = "tumor-spread-prediction"
 version = "0.1.0"
-description = "Longitudinal oncology data research and Duke MRI baseline experiments"
+description = "Breast MRI segmentation and three-year recurrence risk in Duke and Rueda"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
@@ -13,7 +13,6 @@ dependencies = [
     "scikit-learn==1.9.1",
     "scikit-survival==0.28.0",
     "scipy==1.18.1",
-    "xlrd>=2.0.1",
 ]
 
 [tool.uv]

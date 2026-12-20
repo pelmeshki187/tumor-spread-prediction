@@ -1,6 +1,5 @@
 # Install torch and torchvision for the host driver first.
 nnunetv2==2.9.0
-mlflow==3.18.2
 SimpleITK==2.5.8
 pydicom==3.0.2
 numpy==2.5.5
@@ -9,6 +8,4 @@ scipy==1.18.1
 scikit-image==0.26.0
 scikit-survival==0.28.0
 openpyxl==3.1.5
-xlrd==2.0.2
 pillow==13.0.0
-requests>=2.32,<3
