@@ -3,36 +3,106 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>База данных профилактики распространения опухолевого процесса</title>
+    <title>Реестр наблюдений</title>
     <link rel="stylesheet" href="/style.css" />
-    <script src="/app.js" defer></script>
+    <script defer src="/app.js"></script>
   </head>
   <body>
     <header>
-      <div class="brand">
-        <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
-          <path
-            d="M3 25H10V17H18V10H28M10 25H21V21H28"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2.5"
-          />
-          <circle cx="28" cy="10" r="3" fill="currentColor" /></svg
-        >Реестр наблюдений
-      </div>
-      <nav aria-label="Когорта">
-        <button id="rueda">Rueda</button><button id="duke">Duke</button><button id="pilot">МРТ</button>
+      <div class="brand">Реестр наблюдений</div>
+      <nav aria-label="Разделы">
+        <button id="duke" hidden>Пациенты</button>
+        <button id="uploads" hidden>Исследования</button>
+        <button id="rueda" hidden>Статистика</button>
+        <button id="pilot" hidden>Просмотр МРТ</button>
       </nav>
-      <span>Исследовательский прототип</span>
+      <button id="assistant" class="outline" aria-haspopup="dialog">Помощник</button>
+      <button id="help" class="icon" aria-label="О реестре" title="О реестре"></button>
     </header>
     <div class="layout">
-      <aside>
-        <button id="overview">Риск в группе</button>
-        <label for="query">Истории наблюдения <span id="count"></span></label>
-        <input id="query" type="search" autocomplete="off" placeholder="Поиск по коду" />
-        <div id="list"></div>
+      <aside id="sidebar">
+        <button id="overview"></button>
+        <label for="query"><span id="listTitle">Истории наблюдения</span> <span id="count"></span></label>
+        <div class="search">
+          <input id="query" type="search" autocomplete="off" placeholder="Поиск по коду" /><kbd>/</kbd>
+        </div>
+        <div id="list" aria-label="Истории наблюдения"></div>
+        <div class="aside-foot">Только для исследований</div>
       </aside>
-      <main id="content" aria-live="polite">Загрузка…</main>
+      <button class="mobile" id="browse" aria-controls="sidebar" aria-expanded="false">
+        Истории наблюдения
+      </button>
+      <main id="content" tabindex="-1" aria-live="polite">Загрузка…</main>
     </div>
+    <dialog id="upload" aria-labelledby="uploadTitle">
+      <div class="row">
+        <h2 id="uploadTitle">Новое исследование</h2>
+        <button class="icon close" aria-label="Закрыть"></button>
+      </div>
+      <p id="visitInfo"></p>
+      <form id="uploadForm">
+        <div class="fields">
+          <label>Возраст, лет<input id="age" type="number" step="0.1" required min="18" max="100" /></label>
+          <label id="dayLabel"
+            >Дней от исходной МРТ<input id="day" type="number" min="1" max="36500" required
+          /></label>
+          <label
+            >Формат<select id="format">
+              <option value="nii">NIfTI</option>
+              <option value="dicom">DICOM</option>
+            </select></label
+          >
+        </div>
+        <small id="fileHint"></small>
+        <label>До контраста · pre<input type="file" id="preFile" required /></label>
+        <label>Первая фаза после контраста · post1<input type="file" id="postFile" required /></label>
+        <label class="consent"
+          ><input type="checkbox" required id="consent" />Обе фазы относятся к одной МРТ молочной железы и
+          указаны по порядку. Данные обезличены, включая надписи на снимках.</label
+        >
+        <small
+          >До 1 ГиБ. Тома и результат сохранятся на сервере и будут видны всем пользователям этого
+          реестра.</small
+        >
+        <div id="uploadError" role="alert"></div>
+        <button class="primary" id="submitStudy">Загрузить и обработать</button>
+      </form>
+    </dialog>
+    <dialog id="chat" aria-labelledby="chatTitle">
+      <div class="row">
+        <h2 id="chatTitle">Помощник</h2>
+        <button class="icon close" aria-label="Закрыть"></button>
+      </div>
+      <p id="context"></p>
+      <p id="chatHint"></p>
+      <div id="messages" role="log"></div>
+      <div id="suggestions"></div>
+      <form id="ask">
+        <input
+          id="question"
+          autocomplete="off"
+          aria-label="Вопрос"
+          maxlength="360"
+          required
+          placeholder="Задайте вопрос своими словами"
+        /><button class="primary icon" aria-label="Отправить"></button>
+      </form>
+      <div class="row">
+        <small id="engine"></small><button class="text" id="clearChat" hidden>Очистить</button>
+      </div>
+    </dialog>
+    <dialog id="about" aria-labelledby="aboutTitle">
+      <div class="row">
+        <h2 id="aboutTitle">О реестре</h2>
+        <button class="icon close" aria-label="Закрыть"></button>
+      </div>
+      <p>
+        В разделе «Пациенты» собраны истории Duke и прогнозы первого отдалённого рецидива за три года от
+        исходной МРТ. В «Исследованиях» можно загрузить обезличенные снимки и сравнить визиты. В
+        «Статистике» доступны групповые оценки и истории Rueda.
+      </p>
+      <p>Для исследования и обучения. Оценки не предназначены для принятия медицинских решений.</p>
+      <small>Клавиша / открывает поиск. Стрелки переключают срезы МРТ.</small>
+    </dialog>
   </body>
 </html>
